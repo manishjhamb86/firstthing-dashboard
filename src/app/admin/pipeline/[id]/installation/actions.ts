@@ -1280,7 +1280,18 @@ export async function correctPhase(
       });
     }
     if (isLatest && !singleWhole && circuits.length === 1 && circuits[0].representedLightCount !== fig.cumulative) {
-      const billingMonth = (dateData?.billingStartDate ?? phase.billingStartDate).toISOString().slice(0, 7);
+      // Never into a month already released to the society (2026-11-30) —
+      // that bill stands; the corrected count takes effect after it.
+      let billingMonth = (dateData?.billingStartDate ?? phase.billingStartDate).toISOString().slice(0, 7);
+      const released = await tx.monthlyCalculation.findFirst({
+        where: { societyId: project.societyId, releasedAt: { not: null }, status: { not: "superseded" } },
+        orderBy: { period: "desc" },
+        select: { period: true },
+      });
+      if (released && released.period >= billingMonth) {
+        const [y, m] = released.period.split("-").map(Number);
+        billingMonth = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+      }
       await tx.circuit.update({ where: { id: circuits[0].id }, data: { representedLightCount: fig.cumulative } });
       await tx.representedCountChange.create({
         data: {

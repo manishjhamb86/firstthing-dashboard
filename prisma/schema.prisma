@@ -3401,6 +3401,8 @@ model BillingInvoice {
   voidedBy                 AdminUser?         @relation("InvoiceVoidedBy", fields: [voidedById], references: [id])
 
   payments     Payment[]
+  /// Carried-balance entries on other invoices that point back here.
+  carriedPayments Payment[] @relation("PaymentAdjustsInvoice")
   extensions   InvoiceExtension[]
   lines        BillingInvoiceLine[]
   countChanges RepresentedCountChange[]
@@ -3589,8 +3591,12 @@ model Payment {
   recordedById String   @map("recorded_by_id")
   recordedAt   DateTime @default(now()) @map("recorded_at")
 
-  invoice    BillingInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  recordedBy AdminUser      @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  /// For a carried balance: the other invoice in the pair.
+  adjustsInvoiceId String? @map("adjusts_invoice_id")
+
+  invoice    BillingInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recordedBy AdminUser       @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  adjusts    BillingInvoice? @relation("PaymentAdjustsInvoice", fields: [adjustsInvoiceId], references: [id], onDelete: SetNull)
 
   @@index([invoiceId])
   @@map("payments")
@@ -3602,6 +3608,9 @@ enum PaymentMethod {
   cheque
   cash
   other
+  /// A balance carried between invoices (2026-11-30): one entry on each,
+  /// adding up to nothing. Made only by "Carry to next invoice".
+  adjustment
 }
 
 // CON-13 — granted in increments of up to 5 days per request. Rows rather

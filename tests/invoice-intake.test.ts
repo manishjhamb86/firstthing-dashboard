@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mergeByCircuit,
   allocateLine,
   arithmeticReport,
   lineAllocations,
@@ -209,11 +210,24 @@ describe("FEAT-109-AC-11 — one invoice line billing two circuits of one type",
     expect(lineAllocations({ ...line, circuitId: "b" })).toEqual([{ circuitId: "b", lights: 2_252, applyCountForward: false }]);
   });
 
-  it("openItems carries the split's gap and refuses one circuit on two lines", () => {
+  it("openItems carries the split's gap and allows one circuit on two lines", () => {
     const split = { ...CLEAN.lines[0], circuitId: null, split: [{ circuitId: "ckt", lights: 400, applyCountForward: false }, { circuitId: "ckt2", lights: 200, applyCountForward: false }] };
     expect(openItems({ ...CLEAN, lines: [split] }, { duplicateOf: null })).toContain("Line 1: the split across its circuits (400 + 200 = 600) does not add to the 605 billed (step 2)");
     const twice = [CLEAN.lines[0], { ...CLEAN.lines[0], lineNo: 2 }];
-    expect(openItems({ ...CLEAN, lines: twice }, { duplicateOf: null })).toContain("Lines 1 and 2 both bill the same circuit (step 2)");
+    expect(openItems({ ...CLEAN, lines: twice }, { duplicateOf: null }).some((i) => /both bill the same circuit/.test(i))).toBe(false);
+  });
+
+  it("adds a circuit's full installation and demo lines into its one monthly charge (Princely, 2026-11-30)", () => {
+    expect(
+      mergeByCircuit([
+        { lineNo: 1, circuitId: "basement", lightsBilled: 2_384, amount: 64_558.72 },
+        { lineNo: 2, circuitId: "tower-g", lightsBilled: 1_300, amount: 21_905 },
+        { lineNo: 3, circuitId: "tower-g", lightsBilled: 121, amount: 2_038.85 },
+      ]),
+    ).toEqual([
+      { lineNo: 1, circuitId: "basement", lightsBilled: 2_384, amount: 64_558.72 },
+      { lineNo: 2, circuitId: "tower-g", lightsBilled: 1_421, amount: 23_943.85 },
+    ]);
   });
 });
 

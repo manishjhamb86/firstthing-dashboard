@@ -76,6 +76,12 @@ export default async function CalculationPage({
   // At most one is ever live (a partial unique index guarantees it) — the
   // rest are void, kept as history rather than hidden (2026-09-12).
   const liveInvoice = calc.invoices.find((i) => !i.voidedAt) ?? null;
+  // Where an extra or a shortfall would be carried: the society's next invoice (2026-11-30).
+  const nextInvoice = await db.billingInvoice.findFirst({
+    where: { voidedAt: null, calculation: { societyId: calc.societyId, serviceLine: calc.serviceLine, period: { gt: calc.period }, status: { not: "superseded" } } },
+    orderBy: { calculation: { period: "asc" } },
+    select: { number: true },
+  });
   const voidedInvoices = calc.invoices.filter((i) => i.voidedAt);
 
   // CON-13's clock, read the same way the arrears_sweep job reads it — this
@@ -305,6 +311,7 @@ export default async function CalculationPage({
           canRelease={canRelease(gate.actor)}
           isOps={isOps(gate.actor)}
           canEditPayments={isSuperAdmin(gate.actor.email)}
+          nextInvoiceNumber={nextInvoice?.number ?? null}
           releaseBlockedReason={releaseBlockedReason}
           voidedInvoices={voidedInvoices.map((i) => ({
             id: i.id,

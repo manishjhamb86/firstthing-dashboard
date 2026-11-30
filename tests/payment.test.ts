@@ -20,3 +20,28 @@ describe("payments with TDS", () => {
     expect(refusePayment({ ...base, amount: 0, tdsAmount: 281, utrNumber: "" }, 281)).toBeNull());
   it("refuses settling more than is outstanding", () => expect(refusePayment({ ...base, amount: 20_000 }, 16_579)).toMatch(/outstanding/));
 });
+
+import { carryPair, invoiceBalance, refusePayment as refuse2 } from "@/lib/payment";
+
+describe("carried balance (2026-11-30)", () => {
+  it("states extra received and a shortfall, and ignores a rupee of rounding", () => {
+    expect(invoiceBalance(26425, [{ amount: 27584, tdsAmount: 448 }])).toBe(1607);
+    expect(invoiceBalance(26425, [{ amount: 25000, tdsAmount: 448 }])).toBe(-977);
+    expect(invoiceBalance(26425, [{ amount: 25977.4, tdsAmount: 448 }])).toBe(0);
+  });
+
+  it("carries as a pair that adds up to nothing: this invoice exact, the next takes the difference", () => {
+    const pair = carryPair(1607);
+    expect(pair).toEqual({ onThis: -1607, onNext: 1607 });
+    expect(invoiceBalance(26425, [{ amount: 27584, tdsAmount: 448 }, { amount: pair.onThis }])).toBe(0);
+    // The next month: a credit lowers what it still needs.
+    expect(invoiceBalance(26425, [{ amount: pair.onNext }, { amount: 24370, tdsAmount: 448 }])).toBe(0);
+  });
+
+  it("allows paying more than is outstanding only when the extra is kept, and never a hand-recorded adjustment", () => {
+    const p = { amount: 28032, tdsAmount: 0, method: "cheque" as const, utrNumber: "", chequeNumber: "002012", chequeDate: "2026-11-01", chequeBank: "IDFC" };
+    expect(refuse2(p, 26425)).toMatch(/still outstanding/);
+    expect(refuse2(p, 26425, { allowExcess: true })).toBeNull();
+    expect(refuse2({ ...p, method: "adjustment" }, 26425, { allowExcess: true })).toMatch(/Carry to next invoice/);
+  });
+});

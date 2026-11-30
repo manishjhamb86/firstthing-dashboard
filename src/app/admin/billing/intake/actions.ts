@@ -32,7 +32,7 @@ import { sniffKind } from "@/lib/file-signature";
 import { INTAKE_SERVICE_LINE, runIntakeExtraction } from "@/lib/invoice-intake-extract";
 import { describeSync, refetchZohoIntake, reprocessReleasedInvoice, runZohoSync } from "@/lib/zoho-invoice-sync";
 import {
-  allocateLine,
+  allocateLine, mergeByCircuit,
   arithmeticReport,
   lineAllocations,
   openItems,
@@ -243,7 +243,7 @@ async function buildPreview(review: Review): Promise<IntakePreview> {
     if (/^\d{4}-\d{2}$/.test(review.period)) {
       // One derive line per circuit a review line bills (a split line
       // yields several, its amount shared in proportion to the lights).
-      const serviceLines = review.lines.filter((l) => l.kind === "service").flatMap((l) => allocateLine(l));
+      const serviceLines = mergeByCircuit(review.lines.filter((l) => l.kind === "service").flatMap((l) => allocateLine(l)));
       derived = deriveInvoiceMonth({ period: review.period, parts: ctx.parts, lines: serviceLines, readingsByCircuit: ctx.readingsByCircuit });
     }
   }

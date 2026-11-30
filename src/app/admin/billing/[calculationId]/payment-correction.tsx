@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/modal";
 import { ErrorText } from "@/components/ui";
-import { METHOD_LABEL, type PaymentMethod } from "@/lib/payment";
+import { METHOD_LABEL, RECORDABLE_METHODS, type PaymentMethod } from "@/lib/payment";
 import { removePayment, updatePayment } from "./invoice-actions";
 
 type Payment = {
@@ -41,7 +41,7 @@ export function PaymentCorrection({ payment }: { payment: Payment }) {
 
   return (
     <span className="inline-flex gap-3 text-[12.5px] font-semibold">
-      <button type="button" style={{ color: "var(--accent)" }} onClick={() => setOpen("edit")}>Edit</button>
+      {payment.method !== "adjustment" && <button type="button" style={{ color: "var(--accent)" }} onClick={() => setOpen("edit")}>Edit</button>}
       <button type="button" style={{ color: "var(--bad-fg)" }} onClick={() => setOpen("remove")}>Remove</button>
 
       <Modal open={open === "edit"} onClose={close} title="Edit this payment">
@@ -63,7 +63,7 @@ export function PaymentCorrection({ payment }: { payment: Payment }) {
         >
           <label className="block" htmlFor={f("method")}><span className="lbl">Paid by</span>
             <select id={f("method")} className="field mt-1" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-              {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
+              {RECORDABLE_METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
             </select>
           </label>
           <label className="block" htmlFor={f("received")}><span className="lbl">Received on</span>
@@ -123,7 +123,8 @@ export function PaymentCorrection({ payment }: { payment: Payment }) {
         >
           <p className="text-[13.5px]">
             ₹{payment.amount.toLocaleString("en-IN")}{payment.tdsAmount > 0 ? ` + TDS ₹${payment.tdsAmount.toLocaleString("en-IN")}` : ""} ·{" "}
-            {METHOD_LABEL[payment.method as PaymentMethod] ?? payment.method} comes off the invoice. If what remains no longer settles it, the invoice is unpaid again.
+            {METHOD_LABEL[payment.method as PaymentMethod] ?? payment.method} comes off the invoice
+            {payment.method === "adjustment" ? ", and its matching entry comes off the other invoice" : ""}. If what remains no longer settles it, the invoice is unpaid again.
           </p>
           <label className="block" htmlFor={f("rreason")}><span className="lbl">Why it is being removed</span>
             <input id={f("rreason")} className="field mt-1" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Recorded by mistake." required />

@@ -16,7 +16,7 @@ import { reconcileInvoiceAmount, refuseInvoiceAttach, refuseRelease, refuseVoidI
 import { requireAccountant, requireBillingOps } from "../access";
 import { logger } from "@/lib/logger";
 import { sendInvoiceReadyEmail } from "@/lib/invoice-email";
-import { isSettled, refusePayment, settledTotal, type PaymentMethod } from "@/lib/payment";
+import { carryPair, invoiceBalance, isSettled, refusePayment, settledTotal, type PaymentMethod } from "@/lib/payment";
 import { resolveAdmin } from "@/lib/admin-permissions";
 import { isSuperAdmin } from "@/lib/super-admin";
 import { logChange } from "@/lib/change-log";
@@ -262,6 +262,8 @@ export async function recordPayment(input: {
   tdsAmount?: number;
   tdsRatePct?: number | null;
   attachments?: PaymentAttachment[];
+  /** Paying more than is outstanding, the extra kept to carry to the next invoice. */
+  allowExcess?: boolean;
 }): Promise<{ error?: string }> {
   const ops = await requireBillingOps();
   if (!ops.ok) return { error: ops.error };
@@ -283,7 +285,7 @@ export async function recordPayment(input: {
     chequeDate: input.chequeDate ?? "",
     chequeBank: input.chequeBank ?? "",
   };
-  const refusal = refusePayment(p, outstanding);
+  const refusal = refusePayment(p, outstanding, { allowExcess: input.allowExcess });
   if (refusal) {
     logger.warn("billing.payment_refused", { actorId: ops.actor.id, calculationId: input.calculationId, reason: refusal });
     return { error: refusal };
@@ -456,6 +458,7 @@ export async function updatePayment(input: {
   const who = await paymentCorrector(input.paymentId, input.reason);
   if ("error" in who) return { error: who.error };
   const { actor, payment } = who;
+  if (payment.method === "adjustment") return { error: "A carried balance is not edited — remove it, then carry the balance again." };
   const confirmedAsOf = new Date(`${input.confirmedAsOf}T00:00:00Z`);
   if (Number.isNaN(confirmedAsOf.getTime())) return { error: "Enter the date it was received." };
 
@@ -470,7 +473,7 @@ export async function updatePayment(input: {
     chequeDate: input.chequeDate ?? "",
     chequeBank: input.chequeBank ?? "",
   };
-  const refusal = refusePayment(p, outstanding);
+  const refusal = refusePayment(p, outstanding, { allowExcess: true });
   if (refusal) return { error: refusal };
 
   const data = {
@@ -503,7 +506,19 @@ export async function removePayment(input: { paymentId: string; reason: string }
   const who = await paymentCorrector(input.paymentId, input.reason);
   if ("error" in who) return { error: who.error };
   const { actor, payment } = who;
+  // A carried balance is a pair: removing one side removes the other.
+  const partner =
+    payment.method === "adjustment" && payment.adjustsInvoiceId
+      ? await db.payment.findFirst({
+          where: { invoiceId: payment.adjustsInvoiceId, method: "adjustment", adjustsInvoiceId: payment.invoiceId, amount: -payment.amount },
+          include: { invoice: { select: { id: true, amount: true, status: true, releasedAt: true, monthlyCalculationId: true } } },
+        })
+      : null;
   await db.$transaction(async (tx) => {
+    if (partner) {
+      await tx.payment.delete({ where: { id: partner.id } });
+      await restatePaidStatus(tx, partner.invoice);
+    }
     await tx.payment.delete({ where: { id: payment.id } });
     await logChange(tx, {
       entity: "payment", entityId: payment.id, kind: "edit", field: "removed",
@@ -512,7 +527,59 @@ export async function removePayment(input: { paymentId: string; reason: string }
     });
     await restatePaidStatus(tx, payment.invoice);
   });
-  logger.info("billing.payment_removed", { actorId: actor.id, paymentId: payment.id, invoiceId: payment.invoiceId });
+  logger.info("billing.payment_removed", { actorId: actor.id, paymentId: payment.id, invoiceId: payment.invoiceId, partnerId: partner?.id ?? null });
   revalidatePath(`/admin/billing/${payment.invoice.monthlyCalculationId}`);
+  if (partner) revalidatePath(`/admin/billing/${partner.invoice.monthlyCalculationId}`);
   return {};
+}
+
+
+/**
+ * Carry an invoice's balance — extra received, or a shortfall — to the
+ * society's next invoice (2026-11-30, user-asked). Writes a pair of
+ * adjustment entries: this invoice is brought exactly to its amount, the
+ * next one takes the difference. Billing operations, like recording a payment.
+ */
+export async function carryBalanceForward(calculationId: string): Promise<{ error?: string; carried?: number; to?: string }> {
+  const ops = await requireBillingOps();
+  if (!ops.ok) return { error: ops.error };
+  const invoice = await liveInvoice(calculationId);
+  if (!invoice) return { error: "No invoice is attached to this month." };
+  const calc = await db.monthlyCalculation.findUnique({ where: { id: calculationId }, select: { societyId: true, serviceLine: true, period: true } });
+  if (!calc) return { error: "That month no longer exists." };
+  const payments = await db.payment.findMany({ where: { invoiceId: invoice.id }, select: { amount: true, tdsAmount: true, method: true } });
+  const balance = invoiceBalance(invoice.amount, payments);
+  if (balance === 0) return { error: "This invoice is settled exactly — there is nothing to carry." };
+  // A shortfall carries only once money has come in: carrying a whole unpaid
+  // invoice would mark it paid and walk it past its overdue clock.
+  const received = payments.some((p) => p.method !== "adjustment" && (p.amount > 0 || (p.tdsAmount ?? 0) > 0));
+  if (balance < 0 && !received) return { error: "Nothing has been received on this invoice yet — record what was paid before carrying a shortfall." };
+
+  const next = await db.billingInvoice.findFirst({
+    where: {
+      voidedAt: null,
+      id: { not: invoice.id },
+      calculation: { societyId: calc.societyId, serviceLine: calc.serviceLine, period: { gt: calc.period }, status: { not: "superseded" } },
+    },
+    orderBy: { calculation: { period: "asc" } },
+    select: { id: true, number: true, amount: true, status: true, releasedAt: true, monthlyCalculationId: true },
+  });
+  if (!next) return { error: "The next month's invoice is not attached yet — carry the balance once it is." };
+
+  const pair = carryPair(balance);
+  const now = new Date();
+  await db.$transaction(async (tx) => {
+    await tx.payment.create({
+      data: { invoiceId: invoice.id, amount: pair.onThis, confirmedAsOf: now, method: "adjustment", reference: `Carried to ${next.number}`, adjustsInvoiceId: next.id, recordedById: ops.actor.id },
+    });
+    await tx.payment.create({
+      data: { invoiceId: next.id, amount: pair.onNext, confirmedAsOf: now, method: "adjustment", reference: `Carried from ${invoice.number}`, adjustsInvoiceId: invoice.id, recordedById: ops.actor.id },
+    });
+    await restatePaidStatus(tx, { id: invoice.id, amount: invoice.amount, status: invoice.status, releasedAt: invoice.releasedAt });
+    await restatePaidStatus(tx, next);
+  });
+  logger.info("billing.balance_carried", { actorId: ops.actor.id, from: invoice.id, to: next.id, balance });
+  revalidatePath(`/admin/billing/${calculationId}`);
+  revalidatePath(`/admin/billing/${next.monthlyCalculationId}`);
+  return { carried: balance, to: next.number };
 }

@@ -14,11 +14,12 @@ import {
   getInvoiceUploadUrl,
   getPaymentAttachmentUploadUrl,
   getPaymentAttachmentUrl,
+  carryBalanceForward,
   recordPayment,
   releaseCalculation,
   voidInvoiceAttachment,
 } from "./invoice-actions";
-import { METHOD_LABEL, tdsFromRate, type PaymentMethod } from "@/lib/payment";
+import { METHOD_LABEL, RECORDABLE_METHODS, invoiceBalance, tdsFromRate, type PaymentMethod } from "@/lib/payment";
 import { FileDrop } from "@/components/file-drop";
 import { BILLING_INVOICE_STATUS } from "@/lib/status-maps";
 
@@ -103,6 +104,7 @@ export function InvoicePanel({
   releaseBlockedReason,
   isOps,
   canEditPayments = false,
+  nextInvoiceNumber = null,
   voidedInvoices,
   arrears,
 }: {
@@ -130,6 +132,8 @@ export function InvoicePanel({
   isOps: boolean;
   /** Edit or remove a recorded payment — the main admin account only. */
   canEditPayments?: boolean;
+  /** The society's next invoice, where a balance would be carried. */
+  nextInvoiceNumber?: string | null;
   /** Never hidden (2026-09-12) — a voided attach is a real fact about this
    *  month, the same "struck through, not erased" rule every other soft
    *  delete in this codebase follows. */
@@ -168,6 +172,10 @@ export function InvoicePanel({
   const [tdsAmount, setTdsAmount] = useState("");
   const [files, setFiles] = useState<{ file: File; kind: "cheque" | "tds_certificate" | "other" }[]>([]);
   const outstanding = invoice ? Math.max(0, Math.round((invoice.amount - invoice.paidTotal) * 100) / 100) : 0;
+  const [keepExtra, setKeepExtra] = useState(false);
+  const balance = invoice ? invoiceBalance(invoice.amount, invoice.payments) : 0;
+  const hasCarried = !!invoice?.payments.some((p) => p.method === "adjustment" && p.amount === -balance);
+  const received = !!invoice?.payments.some((p) => p.method !== "adjustment" && (p.amount > 0 || p.tdsAmount > 0));
 
   function submitAttach() {
     setError(null);
@@ -234,6 +242,16 @@ export function InvoicePanel({
     });
   }
 
+  function carryForward() {
+    setError(null);
+    startTransition(async () => {
+      const r = await carryBalanceForward(calculationId);
+      if (r.error) return setError(r.error);
+      setNotice(`${rupees(Math.abs(r.carried ?? 0))} ${(r.carried ?? 0) > 0 ? "credit" : "shortfall"} carried to ${r.to}.`);
+      router.refresh();
+    });
+  }
+
   function submitPayment() {
     setError(null);
     if (!payDate) return setError("Enter the date it was received.");
@@ -259,9 +277,11 @@ export function InvoicePanel({
         tdsAmount: tdsOn ? Number(tdsAmount || 0) : 0,
         tdsRatePct: tdsOn && tdsRate ? Number(tdsRate) : null,
         attachments,
+        allowExcess: keepExtra,
       });
       if (result.error) return setError(result.error);
       setNotice("Payment recorded.");
+      setKeepExtra(false);
       setPayRef("");
       setPayUtr("");
       setCheque({ number: "", date: "", bank: "" });
@@ -574,6 +594,24 @@ export function InvoicePanel({
             </div>
           )}
 
+          {balance !== 0 && !hasCarried && (balance > 0 || received) && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-md)] border px-3 py-2.5 text-[13px]" style={{ borderColor: "var(--warn-line)", background: "var(--warn-bg)", color: "var(--warn-fg)" }}>
+              <span>
+                {balance > 0 ? (
+                  <><b>{rupees(balance)} more received</b> than this invoice — carry it to the next invoice as credit.</>
+                ) : (
+                  <><b>{rupees(-balance)} short</b> of this invoice — carry it to the next invoice, or record the rest.</>
+                )}
+                {!nextInvoiceNumber && <span className="block text-[12.5px]">The next month&apos;s invoice is not attached yet; carry the balance once it is.</span>}
+              </span>
+              {isOps && nextInvoiceNumber && (
+                <button type="button" className="btn-secondary btn-sm" disabled={pending} onClick={carryForward}>
+                  Carry to {nextInvoiceNumber}
+                </button>
+              )}
+            </div>
+          )}
+
           {invoice.status !== "attached" && invoice.status !== "paid" && isOps && (
             <div className="border-t pt-4" style={{ borderColor: "var(--border-subtle)" }}>
               <p className="lbl mb-2">Record a payment · {rupees(outstanding)} outstanding</p>
@@ -581,7 +619,7 @@ export function InvoicePanel({
                 <label className="block" htmlFor="pay-method">
                   <span className="lbl">Paid by</span>
                   <select id="pay-method" className="field mt-1" value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)} disabled={pending}>
-                    {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+                    {RECORDABLE_METHODS.map((m) => (
                       <option key={m} value={m}>
                         {METHOD_LABEL[m]}
                       </option>
@@ -704,6 +742,17 @@ export function InvoicePanel({
                   </ul>
                 )}
               </div>
+              {(() => {
+                const extra = Math.round((Number(payAmount || 0) + (tdsOn ? Number(tdsAmount || 0) : 0) - outstanding) * 100) / 100;
+                return extra > 1 ? (
+                  <label className="mt-3 flex items-start gap-2 text-[13px]" htmlFor="pay-keep-extra">
+                    <input id="pay-keep-extra" type="checkbox" className="mt-0.5" checked={keepExtra} onChange={(e) => setKeepExtra(e.target.checked)} />
+                    <span>
+                      This is {rupees(extra)} more than is outstanding. Keep the extra as credit — it can then be carried to the next invoice.
+                    </span>
+                  </label>
+                ) : null;
+              })()}
               <button type="button" className="btn-primary mt-3" disabled={pending} onClick={submitPayment}>
                 {pending ? "Saving…" : "Record payment"}
               </button>

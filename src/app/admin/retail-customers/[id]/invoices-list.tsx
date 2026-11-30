@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Card, CardTitle, EmptyState, ErrorText, Field, StatusChip } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { formatDate, monthLabel } from "@/lib/format-date";
-import { METHOD_LABEL, type PaymentMethod } from "@/lib/payment";
+import { METHOD_LABEL, RECORDABLE_METHODS, type PaymentMethod } from "@/lib/payment";
 import { recordRetailPayment, voidRetailInvoice } from "../actions";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -176,7 +176,7 @@ function InvoiceRowCard({ invoice: i }: { invoice: InvoiceRow }) {
           </div>
           <Field label="Paid by" htmlFor="rp-method">
             <select id="rp-method" className="field" value={pay.method} onChange={(e) => setPay((x) => ({ ...x, method: e.target.value as PaymentMethod }))}>
-              {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+              {RECORDABLE_METHODS.map((m) => (
                 <option key={m} value={m}>{METHOD_LABEL[m]}</option>
               ))}
             </select>

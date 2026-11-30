@@ -245,6 +245,22 @@ export function allocateLine(l: Pick<ReviewLine, "lineNo" | "qty" | "amount" | "
   return out;
 }
 
+/**
+ * One charge per circuit a month (CON-11), however the invoice lays it out:
+ * a circuit's full installation and its demo lights printed on two lines
+ * (2026-11-30, Princely Estate) are added together into one — lights and
+ * amount summed, under the first line's number.
+ */
+export function mergeByCircuit<T extends { lineNo: number; circuitId: string; lightsBilled: number; amount: number }>(allocs: T[]): T[] {
+  const out = new Map<string, T>();
+  for (const a of allocs) {
+    const cur = out.get(a.circuitId);
+    if (!cur) out.set(a.circuitId, { ...a });
+    else out.set(a.circuitId, { ...cur, lightsBilled: cur.lightsBilled + a.lightsBilled, amount: Math.round((cur.amount + a.amount) * 100) / 100 });
+  }
+  return [...out.values()];
+}
+
 export type Review = {
   societyId: string | null;
   period: string; // YYYY-MM or ""
@@ -353,14 +369,11 @@ export function openItems(review: Review, context: ReviewContext): string[] {
     if (l.qty === null || !(l.qty > 0)) items.push(`Line ${l.lineNo} has no light count (step 2)`);
     const split = refuseSplit(l);
     if (split) items.push(split);
-    // A circuit bills once a month: two lines on one circuit would be two
-    // fee lines for one billing grain (CON-11).
-    for (const a of allocs) {
-      if (!a.circuitId) continue;
-      const prior = seen.get(a.circuitId);
-      if (prior !== undefined && prior !== l.lineNo) items.push(`Lines ${prior} and ${l.lineNo} both bill the same circuit (step 2)`);
-      seen.set(a.circuitId, l.lineNo);
-    }
+    // Two lines on one circuit (its full installation and its demo lights
+    // printed apart) are added into the circuit's one monthly charge —
+    // mergeByCircuit (2026-11-30). Only the same line naming a circuit twice
+    // is refused (refuseSplit).
+    for (const a of allocs) if (a.circuitId) seen.set(a.circuitId, l.lineNo);
   }
   for (const l of review.lines) {
     if (l.amount === null) items.push(`Line ${l.lineNo} has no amount (step 2)`);

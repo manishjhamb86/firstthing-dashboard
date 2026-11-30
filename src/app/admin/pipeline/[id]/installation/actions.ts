@@ -1,5 +1,7 @@
 "use server";
 
+import { slugifySociety } from "@/lib/document-keys";
+
 import { revalidatePath } from "next/cache";
 import { notifyInstallationDays } from "@/lib/push-notify";
 import { db } from "@/lib/db";
@@ -1315,5 +1317,58 @@ export async function changeOnlooker(pipelineId: string, input: { onlookerId: st
   logger.info("installation.onlooker_changed", { actorId: who.actorId, pipelineId, from: project.onlookerId, to: input.onlookerId });
   revalidatePath(pathFor(pipelineId));
   revalidatePath("/portal");
+  return { ok: true as const };
+}
+
+
+/**
+ * Update a logged day's photos (2026-11-30, user-asked): keep or remove the
+ * ones on record and add new ones. A day keeps at least one photo unless it
+ * was recorded after the fact without any. New photos must be keys this app
+ * would have issued for the society's installation folder.
+ */
+export async function correctBatchPhotos(
+  pipelineId: string,
+  batchId: string,
+  input: { keep: string[]; add: string[]; reason: string },
+) {
+  const who = await dateCorrector(input.reason, pipelineId, "batch_photos");
+  if ("error" in who) return who;
+
+  const project = await db.installationProject.findUnique({
+    where: { pipelineId },
+    select: { society: { select: { name: true } }, batches: { where: { id: batchId }, select: { id: true, submittedAt: true, photoKeys: true, photosWaivedReason: true } } },
+  });
+  const batch = project?.batches[0];
+  if (!project || !batch) return { error: "That day was not found." };
+  if (!batch.submittedAt) return { error: "This day has not been logged yet — add its photos when it is submitted." };
+
+  const current = (batch.photoKeys as string[] | null) ?? [];
+  const keep = [...new Set(input.keep)];
+  if (keep.some((k) => !current.includes(k))) return { error: "A photo to keep is no longer on this day — reload the page and try again." };
+  // The society folder is letters, digits and underscores only (slugifySociety).
+  const prefix = new RegExp(`^Documents/${slugifySociety(project.society.name)}/\\d{4}-\\d{2}/Installation/[^/]+$`);
+  const add = [...new Set(input.add)];
+  if (add.some((k) => !prefix.test(k))) {
+    logger.warn("installation.batch_photos_refused", { actorId: who.actorId, pipelineId, batchId, reason: "foreign_key" });
+    return { error: "A new photo did not upload to this society's installation folder." };
+  }
+  const next = [...keep, ...add.filter((k) => !keep.includes(k))];
+  if (next.length > 12) return { error: "A day holds at most 12 photos." };
+  if (next.length === 0 && !batch.photosWaivedReason) return { error: "A day keeps at least one photo — add a new one before removing the last." };
+  if (next.length === current.length && next.every((k, i) => k === current[i])) return { error: "Nothing changed." };
+
+  await db.$transaction(async (tx) => {
+    await tx.installationBatch.update({
+      where: { id: batchId },
+      data: { photoKeys: next, ...(next.length > 0 ? { photosWaivedReason: null } : {}) },
+    });
+    await logChange(tx, {
+      entity: "installation_batch", entityId: batchId, kind: "edit", field: "photoKeys",
+      oldValue: current, newValue: next, reason: input.reason.trim() || null, actorId: who.actorId,
+    });
+  });
+  logger.info("installation.batch_photos_corrected", { actorId: who.actorId, pipelineId, batchId, removed: current.length - keep.length, added: add.length });
+  revalidatePath(pathFor(pipelineId));
   return { ok: true as const };
 }

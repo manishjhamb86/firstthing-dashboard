@@ -79,7 +79,7 @@ const DOC_TYPE_LABEL: Record<DocType, string> = {
   customerVisit: "VisitPhoto",
 };
 
-function slugifySociety(name: string): string {
+export function slugifySociety(name: string): string {
   return name.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 

@@ -512,13 +512,13 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
               unchanged; it records what exists, this records what is contracted.
             </p>
           )}
-          <p className="mt-4 text-sm text-[var(--text-muted)]">
+          <div className="mt-4 text-sm text-[var(--text-muted)]">
             Onlooker: <strong>{project.onlooker.name ?? project.onlooker.email}</strong>
             {canCorrectDates && (
               <ChangeOnlookerControl pipelineId={pipeline.id} currentId={project.onlookerId} accounts={accounts} live={!demoMode} />
             )}
             . They review each day&apos;s work; the next day cannot start until they have.
-          </p>
+          </div>
           {project.gateSkipUsedAt && (
             <p className="mt-2 text-sm" style={{ color: "var(--warn-fg)" }}>
               The one review-gate skip was used on {day(project.gateSkipUsedAt)} by{" "}
@@ -627,7 +627,12 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
                       <PlannedDayActions
                         key="plan"
                         canDelete={canCorrectDates}
-                        logged={logged?.submittedAt ? { batchId: logged.id, installedCount: logged.installedCount } : null}
+                        societyName={pipeline.society.name}
+                        logged={
+                          logged?.submittedAt
+                            ? { batchId: logged.id, installedCount: logged.installedCount, photos: photos.map((k) => ({ key: k, url: publicS3Url(k) })) }
+                            : null
+                        }
                         pipelineId={pipeline.id}
                         plannedDayId={d.id}
                         plannedDate={isoDate(d.plannedDate)}

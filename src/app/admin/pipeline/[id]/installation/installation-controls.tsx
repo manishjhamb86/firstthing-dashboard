@@ -16,6 +16,7 @@ import {
   correctPhase,
   correctBatchDates,
   correctBatchInstalledCount,
+  correctBatchPhotos,
   correctCertificateDate,
   correctContractedLightCount,
   correctPlannedDayCount,
@@ -518,9 +519,12 @@ export function PlannedDayActions({
   plannedCount,
   logged = null,
   canDelete = true,
+  societyName = "",
 }: {
   pipelineId: string;
   plannedDayId: string;
+  /** The society's name — where new day photos are filed. */
+  societyName?: string;
   /** Deleting a day needs pipeline or field access; the add-days permission corrects only. */
   canDelete?: boolean;
   /** YYYY-MM-DD */
@@ -529,9 +533,11 @@ export function PlannedDayActions({
   startTime: string;
   plannedCount: number;
   /** The work logged against this day, when it has been submitted. */
-  logged?: { batchId: string; installedCount: number } | null;
+  logged?: { batchId: string; installedCount: number; photos?: { key: string; url: string }[] } | null;
 }) {
-  const [open, setOpen] = useState<"date" | "count" | "installed" | "delete" | null>(null);
+  const [open, setOpen] = useState<"date" | "count" | "installed" | "delete" | "photos" | null>(null);
+  const [keep, setKeep] = useState<string[]>([]);
+  const [newPhotos, setNewPhotos] = useState<File[]>([]);
   const [installed, setInstalled] = useState(String(logged?.installedCount ?? ""));
   const [date, setDate] = useState(plannedDate);
   const [time, setTime] = useState(startTime);
@@ -559,10 +565,104 @@ export function PlannedDayActions({
           Installed count
         </button>
       )}
+      {logged && (
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          onClick={() => {
+            setKeep((logged.photos ?? []).map((p) => p.key));
+            setNewPhotos([]);
+            setOpen("photos");
+          }}
+        >
+          Photos
+        </button>
+      )}
       {canDelete && (
         <button type="button" className="btn-ghost btn-sm" style={{ color: "var(--bad-fg)" }} onClick={() => setOpen("delete")}>
           Delete day
         </button>
+      )}
+
+      {logged && (
+        <Modal open={open === "photos"} onClose={close} title="The day's photos">
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setError(undefined);
+              startTransition(async () => {
+                try {
+                  const added: string[] = [];
+                  for (const [i, f] of newPhotos.entries()) {
+                    added.push(
+                      await uploadFileToS3(f, {
+                        society: societyName,
+                        month: plannedDate.slice(0, 7),
+                        docType: "installationBatch",
+                        dateLabel: plannedDate,
+                        identifier: `${logged.batchId.slice(-6)}-${Date.now().toString(36)}-${i + 1}`,
+                      }),
+                    );
+                  }
+                  const r = await correctBatchPhotos(pipelineId, logged.batchId, { keep, add: added, reason });
+                  if (r && "error" in r) setError(r.error);
+                  else close();
+                } catch {
+                  setError("A photo did not upload — check the connection and try again.");
+                }
+              });
+            }}
+          >
+            {(logged.photos ?? []).length > 0 ? (
+              <div className="grid grid-cols-3 gap-2">
+                {(logged.photos ?? []).map((p, i) => {
+                  const kept = keep.includes(p.key);
+                  return (
+                    <div key={p.key} className="flex flex-col gap-1">
+                      <a href={p.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-[var(--r-sm)] border border-[var(--border)]" style={kept ? undefined : { opacity: 0.35 }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a stored photo shown as is */}
+                        <img src={p.url} alt={`Photo ${i + 1}`} className="aspect-square w-full object-cover" />
+                      </a>
+                      <button
+                        type="button"
+                        className="text-[12.5px] font-semibold"
+                        style={{ color: kept ? "var(--bad-fg)" : "var(--accent)" }}
+                        onClick={() => setKeep((k) => (kept ? k.filter((x) => x !== p.key) : [...k, p.key]))}
+                      >
+                        {kept ? "Remove" : "Keep"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-[13px] text-[var(--text-muted)]">No photos on this day yet.</p>
+            )}
+            <FileDrop
+              id={`pd-photos-${plannedDayId}`}
+              accept="image/*"
+              multiple
+              files={newPhotos}
+              onFiles={setNewPhotos}
+              hint="Photos of the day's work"
+              disabled={pending}
+              ariaLabel="Add photos"
+            />
+            <Field label="Why this is being changed" htmlFor={`pd-photos-reason-${plannedDayId}`}>
+              <input id={`pd-photos-reason-${plannedDayId}`} className="field" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Wrong photo was uploaded." />
+            </Field>
+            {error && <ErrorText>{error}</ErrorText>}
+            <div className="flex gap-2">
+              <button type="submit" className="btn-primary btn-sm" disabled={pending}>
+                {pending ? "Saving…" : "Save photos"}
+              </button>
+              <button type="button" className="btn-ghost btn-sm" onClick={close}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {logged && (

@@ -1,5 +1,6 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { logger } from "@/lib/logger";
+import { buildMimeMessage, formatFrom } from "@/lib/mime";
 
 /**
  * Transactional email (2026-10-02, user-specified: AWS SES). Same convention
@@ -60,29 +61,14 @@ export async function sendEmail(input: {
   if (!sesConfigured()) return { error: "Email is not configured (SES_FROM_EMAIL/AWS_REGION missing)." };
   if (input.to.length === 0) return { error: "No recipient." };
   try {
+    // Raw MIME (2026-11-30): attachments base64-encoded by us, and the
+    // sender shown as "FirsThing.earth" (SES_FROM_NAME overrides).
+    const from = formatFrom(process.env.SES_FROM_NAME || "FirsThing.earth", process.env.SES_FROM_EMAIL!);
     const out = await ses.send(
       new SendEmailCommand({
-        FromEmailAddress: process.env.SES_FROM_EMAIL,
+        FromEmailAddress: from,
         Destination: { ToAddresses: input.to },
-        Content: {
-          Simple: {
-            Subject: { Data: input.subject, Charset: "UTF-8" },
-            Body: {
-              Html: { Data: input.html, Charset: "UTF-8" },
-              Text: { Data: input.text, Charset: "UTF-8" },
-            },
-            ...(input.attachments?.length
-              ? {
-                  Attachments: input.attachments.map((a) => ({
-                    RawContent: a.bytes,
-                    FileName: a.fileName,
-                    ContentType: a.contentType,
-                    ContentDisposition: "ATTACHMENT" as const,
-                  })),
-                }
-              : {}),
-          },
-        },
+        Content: { Raw: { Data: buildMimeMessage({ from, to: input.to, subject: input.subject, text: input.text, html: input.html, attachments: input.attachments }) } },
       }),
     );
     return { messageId: out.MessageId };

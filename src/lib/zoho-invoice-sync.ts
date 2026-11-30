@@ -39,7 +39,10 @@ export type ZohoSyncSummary = {
   inZoho: number;
   fetched: number;
   linked: number;
+  /** Rows still in review that changed in Zoho — fetched again and re-read. */
   changed: number;
+  /** Invoice numbers already processed that changed in Zoho — flagged, never overwritten. */
+  changedProcessed: string[];
   alreadyOnRecord: number;
   failed: number;
   waiting: number;
@@ -107,7 +110,7 @@ export async function runZohoSync(input: { actorId?: string | null; limit: numbe
   const session = await zohoSession();
   if (!session) return null;
   const actorId = input.actorId ?? session.actorId;
-  const summary: ZohoSyncSummary = { inZoho: 0, fetched: 0, linked: 0, changed: 0, alreadyOnRecord: 0, failed: 0, waiting: 0, failures: [] };
+  const summary: ZohoSyncSummary = { inZoho: 0, fetched: 0, linked: 0, changed: 0, changedProcessed: [], alreadyOnRecord: 0, failed: 0, waiting: 0, failures: [] };
   const cfg = await db.zohoInvoiceConfig.findUniqueOrThrow({ where: { id: "singleton" } });
   try {
     if (!actorId) throw new ZohoError("Nobody is recorded as having connected Zoho — reconnect it from Settings.", null);
@@ -154,6 +157,8 @@ export async function runZohoSync(input: { actorId?: string | null; limit: numbe
               // rewritten (INV-03/GATE-02). Flagged for an operator to act
               // on deliberately, same as today.
               await db.invoiceIntake.update({ where: { id: mine.id }, data: { zohoChangedAt: modified } });
+              summary.changedProcessed.push(item.invoice_number.trim());
+              continue;
             }
             summary.changed += 1;
           }
@@ -297,7 +302,14 @@ export async function reprocessReleasedInvoice(intakeId: string, actorId: string
 export function describeSync(s: ZohoSyncSummary): string {
   const parts = [`${s.fetched} fetched`];
   if (s.linked) parts.push(`${s.linked} matched to uploaded PDFs`);
-  if (s.changed) parts.push(`${s.changed} changed in Zoho since fetched`);
+  if (s.changed) parts.push(`${s.changed} changed in Zoho and fetched again`);
+  // Already processed: never overwritten — someone opens it and chooses
+  // "Fetch again from Zoho" on its page (2026-11-30, user-caught: the old
+  // wording read as though the system had simply failed to fetch it).
+  if (s.changedProcessed.length) {
+    const n = s.changedProcessed.length;
+    parts.push(`${s.changedProcessed.join(", ")} ${n === 1 ? "was" : "were"} already processed and changed in Zoho since — open ${n === 1 ? "it" : "them"} and use Fetch again from Zoho to take the update`);
+  }
   if (s.alreadyOnRecord) parts.push(`${s.alreadyOnRecord} already on record`);
   if (s.waiting) parts.push(`${s.waiting} waiting for the next pass`);
   if (s.failed) parts.push(`${s.failed} failed`);

@@ -9,7 +9,6 @@ import { emailBlockedReason, sendEmail } from "@/lib/ses";
 import { runZohoSync, describeSync } from "@/lib/zoho-invoice-sync";
 import { requireBillingOps } from "../access";
 import { publishSavingsReport } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly/actions";
-import type { SavingsReportSnapshot } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/report-data";
 import { loadCloseRows } from "@/lib/monthly-close-loader";
 import { closeEmailValues } from "@/lib/monthly-close-email";
 import { buildSavingsReportPdf, savingsReportFileName } from "@/lib/savings-report-pdf";
@@ -159,11 +158,10 @@ async function buildCloseAttachments(row: CloseRow, societyId: string, period: s
   const attachments: { fileName: string; contentType: string; bytes: Uint8Array }[] = [];
   try {
     if (reportIds.length) {
-      const reports = await db.publishedSavingsReport.findMany({ where: { id: { in: reportIds } }, select: { snapshot: true } });
       attachments.push({
         fileName: savingsReportFileName(row.name, period),
         contentType: "application/pdf",
-        bytes: await buildSavingsReportPdf(reports.map((r) => r.snapshot as unknown as SavingsReportSnapshot)),
+        bytes: await buildSavingsReportPdf(reportIds),
       });
     }
     if (row.invoice) {
@@ -172,7 +170,7 @@ async function buildCloseAttachments(row: CloseRow, societyId: string, period: s
     }
   } catch (err) {
     logger.error("monthly_close.attachment_failed", { societyId, period, error: err instanceof Error ? err.message : String(err) });
-    return { error: "Could not prepare the attachments — the invoice PDF could not be read. Try again in a moment." } as const;
+    return { error: "Could not prepare the attachments — the savings report or the invoice PDF could not be produced. Try again in a moment." } as const;
   }
   return { attachments, reportIds };
 }

@@ -10,7 +10,7 @@
 export const RESERVED_SLUG_KEYS = new Set([
   "admin", "portal", "field", "fieldicon", "login", "api", "marketing", "i", "icon",
   "next", "favicon", "robots", "sitemap", "manifest", "logout", "signup", "static",
-  "public", "brand", "s",
+  "public", "brand", "s", "print",
 ]);
 
 /** "The Hyde Park" → "hyde-park". */

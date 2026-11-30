@@ -49,20 +49,11 @@ describe("monthly close — the template", () => {
   });
 });
 
-import { PDFDocument } from "pdf-lib";
-import { buildSavingsReportPdf, savingsReportFileName } from "@/lib/savings-report-pdf";
+import { savingsReportFileName } from "@/lib/savings-report-pdf";
 
+// The PDF itself is the published report page printed by Chrome (2026-11-30)
+// — checked end to end against a running server, not in a unit test.
 describe("monthly close — the savings report attachment", () => {
-  const snap = (label: string) => ({
-    societyName: "RG Residency", societyLocation: "Sector 120, Noida", circuitLabel: label, meteredLightCount: 69, representedLightCount: 1444, demoLights: 69,
-    benchmarkSavingsPct: 66, month: "2026-10", baselineKwhPerDay: 32.69,
-    days: Array.from({ length: 31 }, (_, i) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, kWh: 11, intervalCount: 24, expectedIntervals: 24, excluded: i === 4, excludedReason: i === 4 ? "offline" : null, variancePct: null, varianceBand: null, savingsPct: 66.3, savingsBand: null })),
-    summary: { averageKwh: 11, savingsPct: 66.3, band: null, warn: false }, fee: { savedValue: 47926, amount: 14050, societyNet: 33876 }, generatedAt: "2026-11-18T10:00:00Z",
-  });
-  it("puts each circuit on its own page", async () => {
-    const doc = await PDFDocument.load(await buildSavingsReportPdf([snap("Basement") as never, snap("Lift lobby") as never]));
-    expect(doc.getPageCount()).toBe(2);
-  });
   it("names the file by society and month", () => {
     expect(savingsReportFileName("The Hyde Park", "2026-10")).toBe("The_Hyde_Park_Savings_Report_2026-10.pdf");
   });

@@ -3,7 +3,7 @@ import { Letterhead } from "@/components/letterhead";
 import { monthLabel, shortDate } from "@/lib/format-date";
 import { SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
 import { StatusChip } from "@/components/ui";
-import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend, pct } from "./report-format";
+import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
 import type { SavingsReportSnapshot } from "./report-data";
 
 function inr(n: number): string {
@@ -106,14 +106,14 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
             {" "}
             — against a contracted benchmark of{" "}
             <strong className="num text-[var(--text)]">
-              {pct(s.benchmarkSavingsPct)}
+              {benchmarkPct(s.benchmarkSavingsPct)}
             </strong>
           </>
         )}
         .{" "}
         {s.fee && (
           <>
-            At the agreed {s.benchmarkSavingsPct !== null ? pct(s.benchmarkSavingsPct) : "—"} benchmark,{" "}
+            At the agreed {s.benchmarkSavingsPct !== null ? benchmarkPct(s.benchmarkSavingsPct) : "—"} benchmark,{" "}
             <strong className="num text-[var(--text)]">{inr(s.fee.amount)}</strong> is FirsThing&rsquo;s fee and{" "}
             <strong className="num text-[var(--text)]">{inr(s.fee.societyNet)}</strong> is kept by the society.
           </>
@@ -146,7 +146,7 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
         <p className="lbl">Contracted benchmark</p>
         <p className="mt-1.5">
           <span className="num text-[17px] font-bold">
-            {s.benchmarkSavingsPct === null ? "—" : pct(s.benchmarkSavingsPct)}
+            {s.benchmarkSavingsPct === null ? "—" : benchmarkPct(s.benchmarkSavingsPct)}
           </span>
         </p>
       </div>

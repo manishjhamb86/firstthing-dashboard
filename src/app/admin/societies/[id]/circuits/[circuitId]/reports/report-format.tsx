@@ -94,6 +94,14 @@ export function pct(n: number): string {
   return `${Math.round(n)}%`;
 }
 
+/**
+ * The agreed benchmark, exact (2026-11-30): the fee is worked out on 64.43%,
+ * so a report that says "64%" disagrees with its own rupee figure.
+ */
+export function benchmarkPct(n: number): string {
+  return `${Number(n.toFixed(2))}%`;
+}
+
 /** "Fri 20 Feb" — prose and notes, where a line is read on its own. */
 export function dayLabel(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);

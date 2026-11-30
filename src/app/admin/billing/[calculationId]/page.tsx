@@ -1,3 +1,4 @@
+import { isSuperAdmin } from "@/lib/super-admin";
 import Link from "next/link";
 import { formatDate, formatInstant, monthLabel } from "@/lib/format-date";
 import { settledTotal } from "@/lib/payment";
@@ -303,6 +304,7 @@ export default async function CalculationPage({
           daysInMonth={calc.daysInMonth}
           canRelease={canRelease(gate.actor)}
           isOps={isOps(gate.actor)}
+          canEditPayments={isSuperAdmin(gate.actor.email)}
           releaseBlockedReason={releaseBlockedReason}
           voidedInvoices={voidedInvoices.map((i) => ({
             id: i.id,

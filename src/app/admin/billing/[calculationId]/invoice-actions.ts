@@ -17,6 +17,9 @@ import { requireAccountant, requireBillingOps } from "../access";
 import { logger } from "@/lib/logger";
 import { sendInvoiceReadyEmail } from "@/lib/invoice-email";
 import { isSettled, refusePayment, settledTotal, type PaymentMethod } from "@/lib/payment";
+import { resolveAdmin } from "@/lib/admin-permissions";
+import { isSuperAdmin } from "@/lib/super-admin";
+import { logChange } from "@/lib/change-log";
 
 async function unresolvedDeviationCount(calculationId: string): Promise<number> {
   const lines = await db.circuitFeeLine.findMany({
@@ -409,4 +412,107 @@ export async function getInvoiceDownloadUrl(calculationId: string): Promise<{ ur
     expiresIn: 300,
   });
   return { url };
+}
+
+
+/** Correcting a recorded payment is the main admin account's alone (2026-11-30, user's rule). */
+async function paymentCorrector(paymentId: string, reason: string) {
+  const actor = await resolveAdmin();
+  if (!actor) return { error: "Your session has ended. Sign in again." } as const;
+  if (!isSuperAdmin(actor.email)) {
+    logger.warn("billing.payment_correction_refused", { actorId: actor.id, paymentId, reason: "not_super_admin" });
+    return { error: "Only Yogesh can change a recorded payment." } as const;
+  }
+  if (!reason.trim()) return { error: "Say why this payment is being changed — it is kept with the old values." } as const;
+  const payment = await db.payment.findUnique({
+    where: { id: paymentId },
+    include: { invoice: { select: { id: true, amount: true, status: true, releasedAt: true, monthlyCalculationId: true } } },
+  });
+  if (!payment) return { error: "That payment no longer exists." } as const;
+  return { actor, payment } as const;
+}
+
+/** After a payment changes: paid if what remains settles the invoice, else back to released (or attached). */
+async function restatePaidStatus(tx: Parameters<Parameters<typeof db.$transaction>[0]>[0], invoice: { id: string; amount: number; status: string; releasedAt: Date | null }) {
+  const all = await tx.payment.findMany({ where: { invoiceId: invoice.id }, select: { amount: true, tdsAmount: true } });
+  const settled = isSettled(invoice.amount, all);
+  const status = settled ? "paid" : invoice.status === "paid" ? (invoice.releasedAt ? "released" : "attached") : invoice.status;
+  if (status !== invoice.status) await tx.billingInvoice.update({ where: { id: invoice.id }, data: { status: status as never } });
+}
+
+export async function updatePayment(input: {
+  paymentId: string;
+  amount: number;
+  confirmedAsOf: string;
+  reference?: string;
+  method: PaymentMethod;
+  utrNumber?: string;
+  chequeNumber?: string;
+  chequeDate?: string;
+  chequeBank?: string;
+  tdsAmount: number;
+  reason: string;
+}): Promise<{ error?: string }> {
+  const who = await paymentCorrector(input.paymentId, input.reason);
+  if ("error" in who) return { error: who.error };
+  const { actor, payment } = who;
+  const confirmedAsOf = new Date(`${input.confirmedAsOf}T00:00:00Z`);
+  if (Number.isNaN(confirmedAsOf.getTime())) return { error: "Enter the date it was received." };
+
+  const others = await db.payment.findMany({ where: { invoiceId: payment.invoiceId, id: { not: payment.id } }, select: { amount: true, tdsAmount: true } });
+  const outstanding = Math.max(0, Math.round((payment.invoice.amount - settledTotal(others)) * 100) / 100);
+  const p = {
+    amount: input.amount,
+    tdsAmount: input.tdsAmount,
+    method: input.method,
+    utrNumber: input.utrNumber ?? "",
+    chequeNumber: input.chequeNumber ?? "",
+    chequeDate: input.chequeDate ?? "",
+    chequeBank: input.chequeBank ?? "",
+  };
+  const refusal = refusePayment(p, outstanding);
+  if (refusal) return { error: refusal };
+
+  const data = {
+    amount: p.amount,
+    confirmedAsOf,
+    reference: input.reference?.trim() || null,
+    method: p.method,
+    utrNumber: p.method === "bank_transfer" || p.method === "upi" ? p.utrNumber.trim().toUpperCase() || null : null,
+    chequeNumber: p.method === "cheque" ? p.chequeNumber.trim() : null,
+    chequeDate: p.method === "cheque" ? new Date(`${p.chequeDate}T00:00:00Z`) : null,
+    chequeBank: p.method === "cheque" ? p.chequeBank.trim() : null,
+    tdsAmount: p.tdsAmount,
+    tdsRatePct: p.tdsAmount > 0 && p.tdsAmount === payment.tdsAmount ? payment.tdsRatePct : null,
+  };
+  const old = {
+    amount: payment.amount, confirmedAsOf: payment.confirmedAsOf, reference: payment.reference, method: payment.method,
+    utrNumber: payment.utrNumber, chequeNumber: payment.chequeNumber, chequeDate: payment.chequeDate, chequeBank: payment.chequeBank, tdsAmount: payment.tdsAmount,
+  };
+  await db.$transaction(async (tx) => {
+    await tx.payment.update({ where: { id: payment.id }, data });
+    await logChange(tx, { entity: "payment", entityId: payment.id, kind: "edit", field: "payment", oldValue: old, newValue: data, reason: input.reason.trim(), actorId: actor.id });
+    await restatePaidStatus(tx, payment.invoice);
+  });
+  logger.info("billing.payment_corrected", { actorId: actor.id, paymentId: payment.id, invoiceId: payment.invoiceId });
+  revalidatePath(`/admin/billing/${payment.invoice.monthlyCalculationId}`);
+  return {};
+}
+
+export async function removePayment(input: { paymentId: string; reason: string }): Promise<{ error?: string }> {
+  const who = await paymentCorrector(input.paymentId, input.reason);
+  if ("error" in who) return { error: who.error };
+  const { actor, payment } = who;
+  await db.$transaction(async (tx) => {
+    await tx.payment.delete({ where: { id: payment.id } });
+    await logChange(tx, {
+      entity: "payment", entityId: payment.id, kind: "edit", field: "removed",
+      oldValue: { amount: payment.amount, tdsAmount: payment.tdsAmount, method: payment.method, confirmedAsOf: payment.confirmedAsOf, reference: payment.reference, chequeNumber: payment.chequeNumber, utrNumber: payment.utrNumber },
+      newValue: null, reason: input.reason.trim(), actorId: actor.id,
+    });
+    await restatePaidStatus(tx, payment.invoice);
+  });
+  logger.info("billing.payment_removed", { actorId: actor.id, paymentId: payment.id, invoiceId: payment.invoiceId });
+  revalidatePath(`/admin/billing/${payment.invoice.monthlyCalculationId}`);
+  return {};
 }

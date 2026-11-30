@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentCorrection } from "./payment-correction";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardTitle, ErrorText, StatusChip } from "@/components/ui";
@@ -100,6 +102,7 @@ export function InvoicePanel({
   canRelease,
   releaseBlockedReason,
   isOps,
+  canEditPayments = false,
   voidedInvoices,
   arrears,
 }: {
@@ -125,6 +128,8 @@ export function InvoicePanel({
    *  silently does nothing. Null means release is genuinely available. */
   releaseBlockedReason: string | null;
   isOps: boolean;
+  /** Edit or remove a recorded payment — the main admin account only. */
+  canEditPayments?: boolean;
   /** Never hidden (2026-09-12) — a voided attach is a real fact about this
    *  month, the same "struck through, not erased" rule every other soft
    *  delete in this codebase follows. */
@@ -538,12 +543,13 @@ export function InvoicePanel({
               <ul className="space-y-2 text-[13px]">
                 {invoice.payments.map((p) => (
                   <li key={p.id} className="rounded-[var(--r-md)] border px-3 py-2" style={{ borderColor: "var(--border-subtle)" }}>
-                    <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <span className="num font-semibold">{rupees(p.amount)}</span>
                       <span>{METHOD_LABEL[p.method as PaymentMethod] ?? p.method}</span>
                       {p.tdsAmount > 0 && <span>+ TDS {rupees(p.tdsAmount)}</span>}
                       <span style={{ color: "var(--text-subtle)" }}>received {formatDate(new Date(p.confirmedAsOf))}</span>
-                    </p>
+                      {canEditPayments && <span className="ml-auto"><PaymentCorrection payment={p} /></span>}
+                    </div>
                     <p className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
                       {[
                         p.utrNumber && `UTR ${p.utrNumber}`,

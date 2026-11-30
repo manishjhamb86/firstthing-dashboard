@@ -8,7 +8,7 @@ import { keptAtDemoOf } from "@/lib/circuit-load";
 import { alreadyInstalledCount } from "@/lib/installation-scope";
 import { describeTally, installationTally } from "@/lib/installation-tally";
 import { DayRow } from "./day-row";
-import { MAX_PHASES, loggedThrough, phaseFigures, phaseOfDay, type PhaseDay, type PhaseRecord } from "@/lib/installation-phases";
+import { MAX_PHASES, loggedThrough, phaseFigures, phaseOfDay, phaseThroughOptions, type PhaseDay, type PhaseRecord } from "@/lib/installation-phases";
 import { circuitName } from "@/lib/circuit-label";
 import { demoBypass, isDemoMode } from "@/lib/demo-mode";
 import { requireAdminPage } from "@/lib/admin-permissions";
@@ -408,7 +408,13 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
   const describePhase = (n: number): string => {
     const f = figures.find((x) => x.number === n);
     const rec = project.phases.find((x) => x.number === n);
-    if (!f || !rec) return `Phase ${n} — in progress`;
+    if (!f || !rec) {
+      // A day logged after the installation was marked finished belongs to no
+      // phase until it is counted in one (2026-11-30, user-caught).
+      return finished
+        ? `Logged after the installation was finished — count it in phase ${figures.length} with Correct, below`
+        : `Phase ${n} — in progress`;
+    }
     const installed = phaseInstalled(f);
     const billed = phaseBilled(f);
     return [
@@ -957,6 +963,9 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
                                 today={todayIso}
                                 demoLights={alreadyInstalled}
                                 live={!demoMode}
+                                throughDay={f.throughDay}
+                                throughOptions={phaseThroughOptions(phaseDays, phaseRecords, f.number)}
+                                dayCounts={phaseDays.filter((x) => x.installedCount !== null).map((x) => ({ day: x.day, count: x.installedCount! }))}
                               />
                             </td>
                           )}

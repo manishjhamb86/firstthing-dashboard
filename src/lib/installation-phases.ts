@@ -154,3 +154,50 @@ export function refusePhaseCountCorrection(i: {
   }
   return null;
 }
+
+/**
+ * The days a recorded phase may be corrected to cover (2026-11-30,
+ * user-asked: ATS One Hamlet's day 11 was logged after the installation was
+ * marked finished, and belongs to phase 2). A phase runs from the day after
+ * the previous phase to `throughDay`; it may move between its neighbours, and
+ * the last phase may take in every day logged after it.
+ */
+export function phaseThroughOptions(days: readonly PhaseDay[], phases: readonly PhaseRecord[], number: number): number[] {
+  const sorted = [...phases].sort((a, b) => a.number - b.number);
+  const idx = sorted.findIndex((p) => p.number === number);
+  if (idx < 0) return [];
+  const from = idx > 0 ? sorted[idx - 1].throughDay + 1 : 1;
+  const nextThrough = idx < sorted.length - 1 ? sorted[idx + 1].throughDay : null;
+  const maxDay = Math.max(0, ...days.map((d) => d.day));
+  const to = nextThrough !== null ? nextThrough - 1 : Math.max(sorted[idx].throughDay, maxDay);
+  const out: number[] = [];
+  for (let d = Math.min(from, sorted[idx].throughDay); d <= to; d++) {
+    if (d === sorted[idx].throughDay || days.some((x) => x.day === d)) out.push(d);
+  }
+  return out;
+}
+
+/** Why a phase cannot be corrected to cover days up to `throughDay`, or null. */
+export function refusePhaseThroughCorrection(i: {
+  days: readonly PhaseDay[];
+  phases: readonly PhaseRecord[];
+  number: number;
+  throughDay: number;
+}): string | null {
+  const current = i.phases.find((p) => p.number === i.number);
+  if (!current) return "That phase is no longer on record.";
+  if (i.throughDay === current.throughDay) return null;
+  if (!phaseThroughOptions(i.days, i.phases, i.number).includes(i.throughDay)) {
+    return `Phase ${i.number} cannot end at day ${i.throughDay} — it must stay between the phases either side of it.`;
+  }
+  const sorted = [...i.phases].sort((a, b) => a.number - b.number);
+  const idx = sorted.findIndex((p) => p.number === i.number);
+  const from = idx > 0 ? sorted[idx - 1].throughDay : 0;
+  const unlogged = i.days.find((d) => d.day > from && d.day <= i.throughDay && d.installedCount === null);
+  if (unlogged) return `Day ${unlogged.day} has no work logged — log it, or delete it, first.`;
+  if (current.isFinal) {
+    const after = i.days.find((d) => d.day > i.throughDay);
+    if (after) return `The installation is finished at this phase, so it must cover the last day (day ${Math.max(...i.days.map((d) => d.day))}).`;
+  }
+  return null;
+}

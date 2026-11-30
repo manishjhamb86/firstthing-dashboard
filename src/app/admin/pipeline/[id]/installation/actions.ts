@@ -13,7 +13,7 @@ import { keptAtDemoOf } from "@/lib/circuit-load";
 import { alreadyInstalledCount } from "@/lib/installation-scope";
 import { refuseDateCorrector, refuseInstallationCorrector, refuseInstallationDates } from "@/lib/installation-dates";
 import { isSuperAdmin } from "@/lib/super-admin";
-import { phaseFigures, refusePhaseCountCorrection } from "@/lib/installation-phases";
+import { phaseFigures, refusePhaseCountCorrection, refusePhaseThroughCorrection } from "@/lib/installation-phases";
 import { projectCircuitMonitoring } from "@/lib/monitoring-projection";
 import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 import { logger } from "@/lib/logger";
@@ -1202,7 +1202,7 @@ export async function recordKeptOutcome(
 export async function correctPhase(
   pipelineId: string,
   number: number,
-  input: { lightsOverride: number | null; signatoryName: string; signatoryRole: string; signedAt?: string; reason: string },
+  input: { lightsOverride: number | null; signatoryName: string; signatoryRole: string; signedAt?: string; throughDay?: number; reason: string },
 ) {
   const who = await dateCorrector(input.reason, pipelineId, "phase");
   if ("error" in who) return who;
@@ -1217,7 +1217,16 @@ export async function correctPhase(
   const days = project.batches
     .filter((b) => b.submittedAt && b.state !== "draft")
     .map((b) => ({ day: b.day, installedCount: b.installedCount, workedOn: b.submittedAt }));
-  const records = project.phases.map((p) => ({ number: p.number, throughDay: p.throughDay, signedAt: p.signedAt, lightsOverride: p.lightsOverride, isFinal: p.isFinal }));
+  const recorded = project.phases.map((p) => ({ number: p.number, throughDay: p.throughDay, signedAt: p.signedAt, lightsOverride: p.lightsOverride, isFinal: p.isFinal }));
+  // The days this phase covers may move too (2026-11-30) — a day logged after
+  // the installation was finished belongs to the last phase.
+  const throughDay = input.throughDay ?? phase.throughDay;
+  const throughRefusal = refusePhaseThroughCorrection({ days, phases: recorded, number, throughDay });
+  if (throughRefusal) {
+    logger.warn("installation.phase_correction_refused", { actorId: who.actorId, pipelineId, number, refusal: throughRefusal });
+    return { error: throughRefusal };
+  }
+  const records = recorded.map((p) => (p.number === number ? { ...p, throughDay } : p));
   const refusal = refusePhaseCountCorrection({ days, phases: records, number, lightsOverride: input.lightsOverride });
   if (refusal) {
     logger.warn("installation.phase_correction_refused", { actorId: who.actorId, pipelineId, number, refusal });
@@ -1256,12 +1265,12 @@ export async function correctPhase(
   await db.$transaction(async (tx) => {
     await tx.installationPhase.update({
       where: { id: phase.id },
-      data: { lightsOverride: input.lightsOverride, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), ...(dateData ?? {}) },
+      data: { lightsOverride: input.lightsOverride, throughDay, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), ...(dateData ?? {}) },
     });
     await logChange(tx, {
       entity: "installation_phase", entityId: phase.id, kind: "edit", field: "phase",
-      oldValue: { lightsOverride: phase.lightsOverride, signatoryName: phase.signatoryName, signatoryRole: phase.signatoryRole, signedAt: phase.signedAt },
-      newValue: { lightsOverride: input.lightsOverride, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), signedAt: dateData?.signedAt ?? phase.signedAt },
+      oldValue: { lightsOverride: phase.lightsOverride, throughDay: phase.throughDay, signatoryName: phase.signatoryName, signatoryRole: phase.signatoryRole, signedAt: phase.signedAt },
+      newValue: { lightsOverride: input.lightsOverride, throughDay, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), signedAt: dateData?.signedAt ?? phase.signedAt },
       reason, actorId: who.actorId,
     });
     if (number === 1 && project.certificate) {
@@ -1282,7 +1291,7 @@ export async function correctPhase(
     }
   });
 
-  logger.info("installation.phase_corrected", { actorId: who.actorId, pipelineId, number, lightsOverride: input.lightsOverride, cumulative: fig.cumulative, dateMoved: !!dateData });
+  logger.info("installation.phase_corrected", { actorId: who.actorId, pipelineId, number, lightsOverride: input.lightsOverride, throughDay, cumulative: fig.cumulative, dateMoved: !!dateData });
   revalidatePath(pathFor(pipelineId));
   revalidatePath(`/admin/pipeline/${pipelineId}`);
   return { ok: true as const };

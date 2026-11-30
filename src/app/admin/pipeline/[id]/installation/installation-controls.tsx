@@ -1790,11 +1790,18 @@ export function CorrectPhaseControl({
   today,
   demoLights,
   live,
+  throughDay,
+  throughOptions,
+  dayCounts,
 }: {
   pipelineId: string;
   number: number;
   /** Full-installation lights logged up to the phase's last day (demo excluded). */
   loggedCount: number;
+  /** The phase's last day, the days it may end at, and each logged day's count (2026-11-30). */
+  throughDay: number;
+  throughOptions: number[];
+  dayCounts: { day: number; count: number }[];
   lightsOverride: number | null;
   signatoryName: string;
   signatoryRole: string;
@@ -1809,10 +1816,16 @@ export function CorrectPhaseControl({
   const [name, setName] = useState(signatoryName);
   const [role, setRole] = useState(signatoryRole);
   const [on, setOn] = useState(signedOn);
+  const [through, setThrough] = useState(throughDay);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
-  const shown = (useLogged ? loggedCount : Number(count) || 0) + (number === 1 ? demoLights : 0);
+  // Moving the last day changes what the phase's days hold.
+  const delta = dayCounts
+    .filter((d) => (through > throughDay ? d.day > throughDay && d.day <= through : d.day > through && d.day <= throughDay))
+    .reduce((n, d) => n + d.count, 0);
+  const logged = loggedCount + (through > throughDay ? delta : -delta);
+  const shown = (useLogged ? logged : Number(count) || 0) + (number === 1 ? demoLights : 0);
 
   return (
     <>
@@ -1832,6 +1845,7 @@ export function CorrectPhaseControl({
                 signatoryName: name,
                 signatoryRole: role,
                 signedAt: on,
+                throughDay: through,
                 reason,
               });
               if (r && "error" in r) setError(r.error);
@@ -1842,7 +1856,7 @@ export function CorrectPhaseControl({
           <div className="rounded-[var(--r-md)] border border-[var(--border)] p-3 text-sm space-y-2">
             <label className="flex items-center gap-2">
               <input type="radio" checked={useLogged} onChange={() => setUseLogged(true)} />
-              Bill all installed: {loggedCount.toLocaleString("en-IN")} full installation
+              Bill all installed: {logged.toLocaleString("en-IN")} full installation
             </label>
             <label className="flex items-center gap-2">
               <input type="radio" checked={!useLogged} onChange={() => setUseLogged(false)} />
@@ -1856,9 +1870,18 @@ export function CorrectPhaseControl({
             <p className="text-[var(--text-muted)]">
               Phase {number} then bills <strong className="num">{shown.toLocaleString("en-IN")}</strong> lights
               {number === 1 && demoLights > 0 ? ` (including the ${demoLights} demo lights)` : ""}; lights installed stay{" "}
-              {(loggedCount + (number === 1 ? demoLights : 0)).toLocaleString("en-IN")}.
+              {(logged + (number === 1 ? demoLights : 0)).toLocaleString("en-IN")}.
             </p>
           </div>
+          {throughOptions.length > 1 && (
+            <Field label="Covers days up to" htmlFor={`pc-through-${number}`} hint="A day logged after this phase was signed off can be counted in it.">
+              <select id={`pc-through-${number}`} className="field" value={through} onChange={(e) => setThrough(Number(e.target.value))}>
+                {throughOptions.map((d) => (
+                  <option key={d} value={d}>Day {d}{d === throughDay ? " (as recorded)" : ""}</option>
+                ))}
+              </select>
+            </Field>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Signed off on" htmlFor={`pc-on-${number}`}>
               <input id={`pc-on-${number}`} className="field" type="date" max={today} value={on} onChange={(e) => setOn(e.target.value)} required />

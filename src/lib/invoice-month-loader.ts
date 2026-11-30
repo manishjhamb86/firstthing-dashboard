@@ -60,8 +60,15 @@ export async function loadInvoiceMonthContext(input: {
     },
   });
 
+  // A circuit on a deal closed as lost (a rejected part) bills nothing and is
+  // not offered for an invoice line (2026-11-30, user-caught on Princely).
   const circuits = await db.circuit.findMany({
-    where: { societyId: input.societyId, serviceLine: input.serviceLine, voidedAt: null },
+    where: {
+      societyId: input.societyId,
+      serviceLine: input.serviceLine,
+      voidedAt: null,
+      OR: [{ siteSurveyId: null }, { siteSurvey: { pipeline: { stage: { not: "closed_lost" } } } }],
+    },
     include: {
       rescaleEvents: { orderBy: { effectiveDate: "asc" } },
       devices: { select: EXCLUSION_DEVICE_SELECT },

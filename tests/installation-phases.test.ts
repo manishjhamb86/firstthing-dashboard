@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loggedThrough, phaseFigures, phaseOfDay, refusePhaseCountCorrection, refusePhaseSignoff, type PhaseDay, type PhaseRecord } from "@/lib/installation-phases";
+import { loggedThrough, phaseFigures, phaseThroughOptions, refusePhaseThroughCorrection, phaseOfDay, refusePhaseCountCorrection, refusePhaseSignoff, type PhaseDay, type PhaseRecord } from "@/lib/installation-phases";
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 // ATS One Hamlet's shape: days 1–9 by 13-Nov (998 lights), day 10 on 23-Nov (151).
@@ -64,5 +64,27 @@ describe("installation phases", () => {
     expect(refusePhaseCountCorrection({ days, phases: [phase1, final], number: 1, lightsOverride: null })).toBeNull();
     expect(refusePhaseCountCorrection({ days, phases: [phase1, final], number: 1, lightsOverride: 1200 })).toMatch(/fewer lights than phase 2's 1149/);
     expect(refusePhaseCountCorrection({ days, phases: [phase1, final], number: 2, lightsOverride: 800 })).toMatch(/more lights than phase 1's 850/);
+  });
+});
+
+
+describe("moving a phase's last day (2026-11-30)", () => {
+  const dd = (day: number, n: number | null = 10) => ({ day, installedCount: n, workedOn: null });
+  const days = [dd(1), dd(2), dd(3), dd(4)];
+  const phases = [
+    { number: 1, throughDay: 2, signedAt: new Date("2026-11-01"), lightsOverride: null, isFinal: false },
+    { number: 2, throughDay: 3, signedAt: new Date("2026-11-05"), lightsOverride: null, isFinal: true },
+  ];
+  it("the last phase may take in a day logged after it", () => {
+    expect(phaseThroughOptions(days, phases, 2)).toEqual([3, 4]);
+    expect(refusePhaseThroughCorrection({ days, phases, number: 2, throughDay: 4 })).toBeNull();
+  });
+  it("an earlier phase stays below the next one", () => {
+    expect(phaseThroughOptions(days, phases, 1)).toEqual([1, 2]);
+    expect(refusePhaseThroughCorrection({ days, phases, number: 1, throughDay: 3 })).toMatch(/between/);
+  });
+  it("a finished installation must cover the last day", () => {
+    const fin = [phases[0], { ...phases[1], throughDay: 4 }];
+    expect(refusePhaseThroughCorrection({ days, phases: fin, number: 2, throughDay: 3 })).toMatch(/last day/);
   });
 });

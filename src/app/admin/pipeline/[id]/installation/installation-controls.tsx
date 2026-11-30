@@ -14,6 +14,7 @@ import {
   signPhase,
   changeOnlooker,
   correctPhase,
+  attachSignedCertificate,
   moveDayToPreviousPhase,
   reopenInstallation,
   removePhase,
@@ -2117,5 +2118,81 @@ function ReasonedAction({
         </form>
       </Modal>
     </>
+  );
+}
+
+/** The signed completion certificate's photo — asked for once the installation is finished (2026-11-30). */
+export function SignedCertificateUpload({
+  pipelineId,
+  societyName,
+  current,
+}: {
+  pipelineId: string;
+  societyName: string;
+  current: { url: string; at: string } | null;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [replacing, setReplacing] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const [pending, startTransition] = useTransition();
+  if (current && !replacing) {
+    return (
+      <p className="text-sm">
+        Signed certificate on file ({current.at}) ·{" "}
+        <a href={current.url} target="_blank" rel="noreferrer" className="font-semibold" style={{ color: "var(--accent)" }}>
+          View
+        </a>{" "}
+        ·{" "}
+        <button type="button" className="font-semibold" style={{ color: "var(--accent)" }} onClick={() => setReplacing(true)}>
+          Replace
+        </button>
+      </p>
+    );
+  }
+  return (
+    <form
+      className="space-y-2 rounded-[var(--r-md)] border p-3"
+      style={{ borderColor: "var(--warn-line, var(--border))", background: "var(--warn-bg, transparent)" }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(undefined);
+        const f = files[0];
+        if (!f) return setError("Choose the photo or scan first.");
+        startTransition(async () => {
+          try {
+            const today = new Date().toISOString().slice(0, 10);
+            const key = await uploadFileToS3(f, {
+              society: societyName,
+              month: today.slice(0, 7),
+              docType: "installationBatch",
+              dateLabel: today,
+              identifier: `signed-certificate-${Date.now().toString(36)}`,
+            });
+            const r = await attachSignedCertificate(pipelineId, key);
+            if (r && "error" in r) setError(r.error);
+            else { setFiles([]); setReplacing(false); }
+          } catch {
+            setError("The file did not upload — check the connection and try again.");
+          }
+        });
+      }}
+    >
+      <p className="text-sm font-semibold">Upload the signed completion certificate</p>
+      <p className="text-[13px] text-[var(--text-muted)]">
+        A photo or scan of the work completion certificate, signed by the society&apos;s authorised signatory.
+      </p>
+      <FileDrop id={`signed-cert-${pipelineId}`} accept="image/*,application/pdf" files={files} onFiles={setFiles} hint="Photo or PDF scan" disabled={pending} ariaLabel="Signed certificate" />
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="flex gap-2">
+        <button type="submit" className="btn-primary btn-sm" disabled={pending}>
+          {pending ? "Uploading…" : "Upload"}
+        </button>
+        {current && (
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setReplacing(false)}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
   );
 }

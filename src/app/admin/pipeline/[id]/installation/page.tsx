@@ -39,6 +39,7 @@ import {
   CorrectPhaseControl,
   ReopenInstallationControl,
   RemovePhaseControl,
+  SignedCertificateUpload,
   ChangeOnlookerControl,
   PlannedDayActions,
   ProjectSetupForm,
@@ -907,6 +908,15 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
               </span>
             )}
           </div>
+          {finished && project.certificate && (isField || isOps) && (
+            <div className="mt-3">
+              <SignedCertificateUpload
+                pipelineId={pipeline.id}
+                societyName={pipeline.society.name}
+                current={project.certificate.signedCopyKey ? { url: publicS3Url(project.certificate.signedCopyKey), at: day(project.certificate.signedCopyAt) } : null}
+              />
+            </div>
+          )}
           {figures.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">
               Signed off from the Days table above: on the day a phase ends, mark that phase complete — billing starts the

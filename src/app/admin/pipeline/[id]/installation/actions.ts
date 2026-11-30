@@ -1528,3 +1528,39 @@ export async function moveDayToPreviousPhase(pipelineId: string, dayNumber: numb
   logger.info("installation.day_moved_to_previous_phase", { actorId: who.actorId, pipelineId, day: dayNumber, phase: target.number });
   return { ok: true as const, phase: target.number };
 }
+
+/**
+ * The signed completion certificate (2026-11-30, user-asked): once the
+ * installation is finished, a photo of the certificate signed by the society's
+ * authorised signatory is filed against it. Field or pipeline access; a later
+ * upload replaces it, the old key kept in the change log.
+ */
+export async function attachSignedCertificate(pipelineId: string, key: string) {
+  const admin = await resolveAdmin();
+  if (!admin) return { error: "Your session has ended. Sign in again." };
+  if (!admin.permissions.includes("manage_survey") && !admin.permissions.includes("manage_pipeline")) {
+    logger.warn("installation.signed_certificate_refused", { actorId: admin.id, pipelineId, reason: "permission" });
+    return { error: "Filing the signed certificate needs field or pipeline access." };
+  }
+  const project = await db.installationProject.findUnique({
+    where: { pipelineId },
+    include: { certificate: true, phases: { where: { isFinal: true }, select: { id: true } }, society: { select: { name: true } } },
+  });
+  if (!project?.certificate) return { error: "No completion certificate is on record for this installation." };
+  if (project.phases.length === 0) return { error: "Mark the installation finished first." };
+  const prefix = new RegExp(`^Documents/${slugifySociety(project.society.name)}/\\d{4}-\\d{2}/Installation/[^/]+$`);
+  if (!prefix.test(key)) return { error: "That file was not uploaded for this society's installation." };
+  await db.$transaction(async (tx) => {
+    await tx.completionCertificate.update({
+      where: { id: project.certificate!.id },
+      data: { signedCopyKey: key, signedCopyAt: new Date(), signedCopyById: admin.id },
+    });
+    await logChange(tx, {
+      entity: "completion_certificate", entityId: project.certificate!.id, kind: "edit", field: "signedCopyKey",
+      oldValue: project.certificate!.signedCopyKey, newValue: key, actorId: admin.id,
+    });
+  });
+  logger.info("installation.signed_certificate_attached", { actorId: admin.id, pipelineId, replaced: !!project.certificate.signedCopyKey });
+  revalidatePath(pathFor(pipelineId));
+  return { ok: true as const };
+}

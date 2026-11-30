@@ -2688,6 +2688,11 @@ model CompletionCertificate {
   fullLightCount Int?      @map("full_light_count")
   completedAt    DateTime? @map("completed_at")
   completedById  String?   @map("completed_by_id")
+  /// A photo of the completion certificate signed by the society's authorised
+  /// signatory, asked for once the installation is finished (2026-11-30).
+  signedCopyKey      String?   @map("signed_copy_key")
+  signedCopyAt       DateTime? @map("signed_copy_at")
+  signedCopyById     String?   @map("signed_copy_by_id")
 
   recordedById String   @map("recorded_by_id")
   recordedAt   DateTime @default(now()) @map("recorded_at")

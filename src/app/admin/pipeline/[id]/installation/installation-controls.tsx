@@ -14,6 +14,7 @@ import {
   signPhase,
   changeOnlooker,
   correctPhase,
+  moveDayToPreviousPhase,
   reopenInstallation,
   removePhase,
   correctBatchDates,
@@ -522,9 +523,12 @@ export function PlannedDayActions({
   logged = null,
   canDelete = true,
   societyName = "",
+  moveTo = null,
 }: {
   pipelineId: string;
   plannedDayId: string;
+  /** The day may move up into the phase before it (2026-11-30). */
+  moveTo?: { day: number; phase: number } | null;
   /** The society's name — where new day photos are filed. */
   societyName?: string;
   /** Deleting a day needs pipeline or field access; the add-days permission corrects only. */
@@ -537,7 +541,7 @@ export function PlannedDayActions({
   /** The work logged against this day, when it has been submitted. */
   logged?: { batchId: string; installedCount: number; photos?: { key: string; url: string }[] } | null;
 }) {
-  const [open, setOpen] = useState<"date" | "count" | "installed" | "delete" | "photos" | null>(null);
+  const [open, setOpen] = useState<"date" | "count" | "installed" | "delete" | "photos" | "move" | null>(null);
   const [keep, setKeep] = useState<string[]>([]);
   const [newPhotos, setNewPhotos] = useState<File[]>([]);
   const [installed, setInstalled] = useState(String(logged?.installedCount ?? ""));
@@ -580,10 +584,49 @@ export function PlannedDayActions({
           Photos
         </button>
       )}
+      {moveTo && (
+        <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen("move")}>
+          Move to phase {moveTo.phase}
+        </button>
+      )}
       {canDelete && (
         <button type="button" className="btn-ghost btn-sm" style={{ color: "var(--bad-fg)" }} onClick={() => setOpen("delete")}>
           Delete day
         </button>
+      )}
+
+      {moveTo && (
+        <Modal open={open === "move"} onClose={close} title={`Move day ${moveTo.day} to phase ${moveTo.phase}?`}>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setError(undefined);
+              startTransition(async () => {
+                const r = await moveDayToPreviousPhase(pipelineId, moveTo.day, reason);
+                if (r && "error" in r) setError(r.error);
+                else close();
+              });
+            }}
+          >
+            <p className="text-sm text-[var(--text-muted)]">
+              Phase {moveTo.phase} then ends on day {moveTo.day}, and its lights count in phase {moveTo.phase}. A billed count only moves forward —
+              never into a month already released.
+            </p>
+            <Field label="Why" htmlFor={`pd-move-reason-${plannedDayId}`}>
+              <input id={`pd-move-reason-${plannedDayId}`} className="field" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Day ${moveTo.day} was part of phase ${moveTo.phase}.`} />
+            </Field>
+            {error && <ErrorText>{error}</ErrorText>}
+            <div className="flex gap-2">
+              <button type="submit" className="btn-primary btn-sm" disabled={pending}>
+                {pending ? "Moving…" : `Move to phase ${moveTo.phase}`}
+              </button>
+              <button type="button" className="btn-ghost btn-sm" onClick={close}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {logged && (
@@ -1795,6 +1838,8 @@ export function CorrectPhaseControl({
   throughDay,
   throughOptions,
   dayCounts,
+  isLatest,
+  isFinal,
 }: {
   pipelineId: string;
   number: number;
@@ -1804,6 +1849,9 @@ export function CorrectPhaseControl({
   throughDay: number;
   throughOptions: number[];
   dayCounts: { day: number; count: number }[];
+  /** The latest phase may finish the installation, or stop finishing it. */
+  isLatest: boolean;
+  isFinal: boolean;
   lightsOverride: number | null;
   signatoryName: string;
   signatoryRole: string;
@@ -1819,6 +1867,8 @@ export function CorrectPhaseControl({
   const [role, setRole] = useState(signatoryRole);
   const [on, setOn] = useState(signedOn);
   const [through, setThrough] = useState(throughDay);
+  const [final, setFinal] = useState(isFinal);
+  const lastDay = Math.max(throughDay, ...dayCounts.map((d) => d.day));
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
@@ -1848,6 +1898,7 @@ export function CorrectPhaseControl({
                 signatoryRole: role,
                 signedAt: on,
                 throughDay: through,
+                isFinal: isLatest ? final : undefined,
                 reason,
               });
               if (r && "error" in r) setError(r.error);
@@ -1883,6 +1934,17 @@ export function CorrectPhaseControl({
                 ))}
               </select>
             </Field>
+          )}
+          {isLatest && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={final} disabled={!final && through < lastDay} onChange={(e) => setFinal(e.target.checked)} />
+              <span>
+                This phase finishes the installation
+                {!final && through < lastDay && (
+                  <span className="block text-[12px] text-[var(--text-muted)]">Cover up to day {lastDay} first — no logged day can come after the finished phase.</span>
+                )}
+              </span>
+            </label>
           )}
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Signed off on" htmlFor={`pc-on-${number}`}>

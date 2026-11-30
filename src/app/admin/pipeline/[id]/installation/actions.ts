@@ -1205,7 +1205,7 @@ export async function recordKeptOutcome(
 export async function correctPhase(
   pipelineId: string,
   number: number,
-  input: { lightsOverride: number | null; signatoryName: string; signatoryRole: string; signedAt?: string; throughDay?: number; reason: string },
+  input: { lightsOverride: number | null; signatoryName: string; signatoryRole: string; signedAt?: string; throughDay?: number; isFinal?: boolean; reason: string },
 ) {
   const who = await dateCorrector(input.reason, pipelineId, "phase");
   if ("error" in who) return who;
@@ -1224,7 +1224,13 @@ export async function correctPhase(
   // The days this phase covers may move too (2026-11-30) — a day logged after
   // the installation was finished belongs to the last phase.
   const throughDay = input.throughDay ?? phase.throughDay;
-  const throughRefusal = refusePhaseThroughCorrection({ days, phases: recorded, number, throughDay });
+  // The latest phase may also become, or stop being, the finished
+  // installation (2026-11-30, user-asked: fold a later day in and finish here).
+  const isLatestPhase = number === Math.max(...project.phases.map((p) => p.number));
+  const isFinal = isLatestPhase && input.isFinal !== undefined ? input.isFinal : phase.isFinal;
+  if (isFinal && !isLatestPhase) return { error: "Only the latest phase can finish the installation." };
+  const recordedForCheck = recorded.map((p) => (p.number === number ? { ...p, isFinal } : p));
+  const throughRefusal = refusePhaseThroughCorrection({ days, phases: recordedForCheck, number, throughDay });
   if (throughRefusal) {
     logger.warn("installation.phase_correction_refused", { actorId: who.actorId, pipelineId, number, refusal: throughRefusal });
     return { error: throughRefusal };
@@ -1268,14 +1274,20 @@ export async function correctPhase(
   await db.$transaction(async (tx) => {
     await tx.installationPhase.update({
       where: { id: phase.id },
-      data: { lightsOverride: input.lightsOverride, throughDay, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), ...(dateData ?? {}) },
+      data: { lightsOverride: input.lightsOverride, throughDay, isFinal, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), ...(dateData ?? {}) },
     });
     await logChange(tx, {
       entity: "installation_phase", entityId: phase.id, kind: "edit", field: "phase",
-      oldValue: { lightsOverride: phase.lightsOverride, throughDay: phase.throughDay, signatoryName: phase.signatoryName, signatoryRole: phase.signatoryRole, signedAt: phase.signedAt },
-      newValue: { lightsOverride: input.lightsOverride, throughDay, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), signedAt: dateData?.signedAt ?? phase.signedAt },
+      oldValue: { lightsOverride: phase.lightsOverride, throughDay: phase.throughDay, isFinal: phase.isFinal, signatoryName: phase.signatoryName, signatoryRole: phase.signatoryRole, signedAt: phase.signedAt },
+      newValue: { lightsOverride: input.lightsOverride, throughDay, isFinal, signatoryName: input.signatoryName.trim(), signatoryRole: input.signatoryRole.trim(), signedAt: dateData?.signedAt ?? phase.signedAt },
       reason, actorId: who.actorId,
     });
+    if (isFinal !== phase.isFinal && project.certificate) {
+      await tx.completionCertificate.update({
+        where: { id: project.certificate.id },
+        data: isFinal ? { completedAt: dateData?.signedAt ?? phase.signedAt, completedById: who.actorId } : { completedAt: null, completedById: null },
+      });
+    }
     if (number === 1 && project.certificate) {
       await tx.completionCertificate.update({
         where: { id: project.certificate.id },
@@ -1481,4 +1493,38 @@ export async function removePhase(pipelineId: string, number: number, reason: st
   revalidatePath(pathFor(pipelineId));
   revalidatePath(`/admin/pipeline/${pipelineId}`);
   return { ok: true as const };
+}
+
+/**
+ * Move a day up into the previous phase (2026-11-30, user-asked): the first
+ * day of a phase — or of the days still in progress — joins the phase before
+ * it, which now ends on that day. A signed-off phase keeps at least one day of
+ * its own (remove the phase instead). The previous phase's billed count
+ * follows when it bills all its installed lights and is the latest phase.
+ */
+export async function moveDayToPreviousPhase(pipelineId: string, dayNumber: number, reason: string) {
+  const who = await dateCorrector(reason, pipelineId, "move_day");
+  if ("error" in who) return who;
+  const project = await db.installationProject.findUnique({ where: { pipelineId }, include: { phases: true, batches: true } });
+  if (!project || project.phases.length === 0) return { error: "No phase has been signed off yet." };
+  const sorted = [...project.phases].sort((a, b) => a.number - b.number);
+  const idx = sorted.findIndex((p) => dayNumber <= p.throughDay);
+  const target = idx === -1 ? sorted[sorted.length - 1] : idx > 0 ? sorted[idx - 1] : null;
+  if (!target) return { error: "Day is already in phase 1." };
+  if (dayNumber !== target.throughDay + 1) return { error: `Only the first day after phase ${target.number} (day ${target.throughDay + 1}) can move into it.` };
+  if (idx !== -1 && sorted[idx].throughDay === dayNumber) {
+    return { error: `Day ${dayNumber} is phase ${sorted[idx].number}'s only day — remove phase ${sorted[idx].number} first, then move the day.` };
+  }
+  const loggedDay = project.batches.some((b) => b.day === dayNumber && b.submittedAt && b.state !== "draft");
+  if (!loggedDay) return { error: `Day ${dayNumber} has no work logged.` };
+  const r = await correctPhase(pipelineId, target.number, {
+    lightsOverride: target.lightsOverride,
+    signatoryName: target.signatoryName,
+    signatoryRole: target.signatoryRole,
+    throughDay: dayNumber,
+    reason: reason.trim() || `Day ${dayNumber} moved into phase ${target.number}`,
+  });
+  if ("error" in r) return r;
+  logger.info("installation.day_moved_to_previous_phase", { actorId: who.actorId, pipelineId, day: dayNumber, phase: target.number });
+  return { ok: true as const, phase: target.number };
 }

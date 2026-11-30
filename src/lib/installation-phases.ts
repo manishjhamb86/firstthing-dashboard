@@ -186,6 +186,10 @@ export function refusePhaseThroughCorrection(i: {
 }): string | null {
   const current = i.phases.find((p) => p.number === i.number);
   if (!current) return "That phase is no longer on record.";
+  if (current.isFinal) {
+    const after = i.days.find((d) => d.day > i.throughDay);
+    if (after) return `The installation is finished at this phase, so it must cover the last day (day ${Math.max(...i.days.map((d) => d.day))}).`;
+  }
   if (i.throughDay === current.throughDay) return null;
   if (!phaseThroughOptions(i.days, i.phases, i.number).includes(i.throughDay)) {
     return `Phase ${i.number} cannot end at day ${i.throughDay} — it must stay between the phases either side of it.`;
@@ -195,9 +199,5 @@ export function refusePhaseThroughCorrection(i: {
   const from = idx > 0 ? sorted[idx - 1].throughDay : 0;
   const unlogged = i.days.find((d) => d.day > from && d.day <= i.throughDay && d.installedCount === null);
   if (unlogged) return `Day ${unlogged.day} has no work logged — log it, or delete it, first.`;
-  if (current.isFinal) {
-    const after = i.days.find((d) => d.day > i.throughDay);
-    if (after) return `The installation is finished at this phase, so it must cover the last day (day ${Math.max(...i.days.map((d) => d.day))}).`;
-  }
   return null;
 }

@@ -418,7 +418,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
       // phase until it is counted in one (2026-11-30, user-caught).
       return finished
         ? `Logged after the installation was finished — count it in phase ${figures.length} with Correct, below`
-        : `Phase ${n} — in progress`;
+        : `Phase ${n} — in progress${figures.length ? ` (or count these days in phase ${figures.length}: Correct, below)` : ""}`;
     }
     const installed = phaseInstalled(f);
     const billed = phaseBilled(f);
@@ -433,6 +433,18 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
 
   // A phase's band (2026-11-26): what was signed off — or, for the phase in
   // progress, the two sign-offs, closing it at its latest logged day.
+  // A day may move up into the phase before it when it is that phase's next
+  // day — and not a signed-off phase's only day (2026-11-30, user-asked).
+  const moveTargetOf = (dayNumber: number): { day: number; phase: number } | null => {
+    const sorted = [...phaseRecords].sort((a, b) => a.number - b.number);
+    if (sorted.length === 0) return null;
+    const idx = sorted.findIndex((p) => dayNumber <= p.throughDay);
+    const target = idx === -1 ? sorted[sorted.length - 1] : idx > 0 ? sorted[idx - 1] : null;
+    if (!target || dayNumber !== target.throughDay + 1) return null;
+    if (idx !== -1 && sorted[idx].throughDay === dayNumber) return null;
+    return { day: dayNumber, phase: target.number };
+  };
+
   const phaseBand = (n: number) => {
     const open = n === phaseRecords.length + 1;
     return (
@@ -649,6 +661,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
                         plannedDate={isoDate(d.plannedDate)}
                         startTime={d.startAt.toISOString().slice(11, 16)}
                         plannedCount={d.plannedCount}
+                        moveTo={canCorrectDates && logged?.submittedAt ? moveTargetOf(d.day) : null}
                       />
                     ),
                     canAddPlannedDay && logged?.submittedAt && (
@@ -974,6 +987,8 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
                                 throughDay={f.throughDay}
                                 throughOptions={phaseThroughOptions(phaseDays, phaseRecords, f.number)}
                                 dayCounts={phaseDays.filter((x) => x.installedCount !== null).map((x) => ({ day: x.day, count: x.installedCount! }))}
+                                isLatest={i === figures.length - 1}
+                                isFinal={f.isFinal}
                               />
                               {f.number > 1 && i === figures.length - 1 && (
                                 <RemovePhaseControl pipelineId={pipeline.id} number={f.number} previous={f.number - 1} live={!demoMode} />

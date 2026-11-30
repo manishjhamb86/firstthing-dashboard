@@ -73,6 +73,7 @@ export default async function CloseEmailPage({
         emailBlocked={emailBlockedReason()}
         from={process.env.SES_FROM_EMAIL ?? null}
         backHref={back}
+        testTo={gate.actor.email}
       />
       {history.length > 0 && (
         <section className="card mt-6 p-5">

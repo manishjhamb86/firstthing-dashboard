@@ -122,25 +122,9 @@ export async function sendCloseEmail(input: { societyId: string; period: string;
     return { error: "Every recipient must be a current member of the society's register with that email." };
   }
 
-  const reportIds = row.circuits.map((c) => c.publishedId).filter((x): x is string => !!x);
-  const attachments: { fileName: string; contentType: string; bytes: Uint8Array }[] = [];
-  try {
-    if (reportIds.length) {
-      const reports = await db.publishedSavingsReport.findMany({ where: { id: { in: reportIds } }, select: { snapshot: true } });
-      attachments.push({
-        fileName: savingsReportFileName(row.name, input.period),
-        contentType: "application/pdf",
-        bytes: await buildSavingsReportPdf(reports.map((r) => r.snapshot as unknown as SavingsReportSnapshot)),
-      });
-    }
-    if (row.invoice) {
-      const inv = await db.billingInvoice.findUnique({ where: { id: row.invoice.id }, select: { s3Key: true, number: true } });
-      if (inv) attachments.push({ fileName: `${inv.number.replace(/[^a-zA-Z0-9-]+/g, "-")}.pdf`, contentType: "application/pdf", bytes: await s3Bytes(inv.s3Key) });
-    }
-  } catch (err) {
-    logger.error("monthly_close.attachment_failed", { societyId: input.societyId, period: input.period, error: err instanceof Error ? err.message : String(err) });
-    return { error: "Could not prepare the attachments — the invoice PDF could not be read. Try again in a moment." };
-  }
+  const built = await buildCloseAttachments(row, input.societyId, input.period);
+  if ("error" in built) return { error: built.error };
+  const { attachments, reportIds } = built;
 
   const sent = await sendEmail({ to, subject: filled.subject, text: filled.body, html: textToHtml(filled.body), attachments });
   if (sent.error) {
@@ -164,4 +148,64 @@ export async function sendCloseEmail(input: { societyId: string; period: string;
   revalidatePath(closePath(input.societyId));
   revalidatePath(closePath());
   return { sentTo: to.length };
+}
+
+
+type CloseRow = NonNullable<Awaited<ReturnType<typeof closeEmailValues>>>["row"];
+
+/** The savings report PDF and the Zoho invoice PDF — the same files for a test and for the real send. */
+async function buildCloseAttachments(row: CloseRow, societyId: string, period: string) {
+  const reportIds = row.circuits.map((c) => c.publishedId).filter((x): x is string => !!x);
+  const attachments: { fileName: string; contentType: string; bytes: Uint8Array }[] = [];
+  try {
+    if (reportIds.length) {
+      const reports = await db.publishedSavingsReport.findMany({ where: { id: { in: reportIds } }, select: { snapshot: true } });
+      attachments.push({
+        fileName: savingsReportFileName(row.name, period),
+        contentType: "application/pdf",
+        bytes: await buildSavingsReportPdf(reports.map((r) => r.snapshot as unknown as SavingsReportSnapshot)),
+      });
+    }
+    if (row.invoice) {
+      const inv = await db.billingInvoice.findUnique({ where: { id: row.invoice.id }, select: { s3Key: true, number: true } });
+      if (inv) attachments.push({ fileName: `${inv.number.replace(/[^a-zA-Z0-9-]+/g, "-")}.pdf`, contentType: "application/pdf", bytes: await s3Bytes(inv.s3Key) });
+    }
+  } catch (err) {
+    logger.error("monthly_close.attachment_failed", { societyId, period, error: err instanceof Error ? err.message : String(err) });
+    return { error: "Could not prepare the attachments — the invoice PDF could not be read. Try again in a moment." } as const;
+  }
+  return { attachments, reportIds };
+}
+
+const TEST_NOTE = "This is a test of the monthly email. It has not been sent to the society.";
+
+/**
+ * Send the month's email, attachments and all, to one sample address
+ * (2026-11-30, user-asked: test before emailing the society). Marked as a
+ * test in the subject and the first line, and not recorded as the
+ * society's email.
+ */
+export async function sendCloseTestEmail(input: { societyId: string; period: string; to: string }): Promise<{ error?: string; sentTo?: string }> {
+  const ops = await requireBillingOps();
+  if (!ops.ok) return { error: ops.error };
+  if (!PERIOD_RE.test(input.period)) return { error: "Choose a month first." };
+  const blocked = emailBlockedReason();
+  if (blocked) return { error: blocked };
+  const to = input.to.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { error: "Enter an email address to send the test to." };
+
+  const filled = await closeEmailValues(input.societyId, input.period);
+  if (!filled) return { error: "That society is not billing this month." };
+  if (!filled.row.emailReady) return { error: "Publish the savings report and release the bill first — the test carries both." };
+  const built = await buildCloseAttachments(filled.row, input.societyId, input.period);
+  if ("error" in built) return { error: built.error };
+
+  const body = `${TEST_NOTE}\n\n${filled.body}`;
+  const sent = await sendEmail({ to: [to], subject: `[Test] ${filled.subject}`, text: body, html: textToHtml(body), attachments: built.attachments });
+  if (sent.error) {
+    logger.warn("monthly_close.test_email_failed", { actorId: ops.actor.id, societyId: input.societyId, period: input.period, error: sent.error });
+    return { error: `The test was not sent: ${sent.error}` };
+  }
+  logger.info("monthly_close.test_email_sent", { actorId: ops.actor.id, societyId: input.societyId, period: input.period, messageId: sent.messageId });
+  return { sentTo: to };
 }

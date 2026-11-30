@@ -4,17 +4,24 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText } from "lucide-react";
-import { sendCloseEmail } from "../../actions";
+import { sendCloseEmail, sendCloseTestEmail } from "../../actions";
+import { Modal } from "@/components/modal";
 
 type Person = { id: string; name: string; email: string; role: string };
 
 /** The message as it will go out, who gets it, and the one Send. */
 export function CloseEmailComposer({
-  societyId, period, societyName, subject, body, attachments, people, canSend, emailBlocked, from, backHref,
+  societyId, period, societyName, subject, body, attachments, people, canSend, emailBlocked, from, backHref, testTo = "",
 }: {
   societyId: string; period: string; societyName: string; subject: string; body: string; attachments: string[];
   people: Person[]; canSend: boolean; emailBlocked: string | null; from: string | null; backHref: string;
+  /** Prefills the test address — the signed-in admin's own. */
+  testTo?: string;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const [testAddress, setTestAddress] = useState(testTo);
+  const [testPending, startTest] = useTransition();
+  const [testNote, setTestNote] = useState<{ ok: boolean; text: string } | null>(null);
   const router = useRouter();
   const [off, setOff] = useState<Record<string, boolean>>({});
   const [pending, start] = useTransition();
@@ -71,6 +78,38 @@ export function CloseEmailComposer({
           )}
           <p className="text-[12.5px] text-[var(--text-muted)]">From the society&apos;s member register.</p>
         </section>
+        {canSend && !emailBlocked && (
+          <section className="card flex flex-col gap-2 p-5">
+            <h2 className="text-[15px] font-bold">Send a test first</h2>
+            <p className="text-[12.5px] text-[var(--text-muted)]">The same message and attachments, to one address. Marked as a test; the society gets nothing.</p>
+            <label htmlFor="close-test-to" className="sr-only">Test address</label>
+            <input
+              id="close-test-to"
+              type="email"
+              className="field"
+              value={testAddress}
+              onChange={(e) => { setTestAddress(e.target.value); setTestNote(null); }}
+              placeholder="you@firsthing.earth"
+            />
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={testPending || !testAddress.trim()}
+              onClick={() =>
+                startTest(async () => {
+                  setTestNote(null);
+                  const r = await sendCloseTestEmail({ societyId, period, to: testAddress });
+                  setTestNote(r.error ? { ok: false, text: r.error } : { ok: true, text: `Test sent to ${r.sentTo}.` });
+                })
+              }
+            >
+              {testPending ? "Sending test…" : "Send test"}
+            </button>
+            {testNote && (
+              <p role="status" className="text-[13px]" style={{ color: testNote.ok ? "var(--ok-fg)" : "var(--bad-fg)" }}>{testNote.text}</p>
+            )}
+          </section>
+        )}
         <section className="card flex flex-col gap-3 p-5">
           {emailBlocked ? (
             <p className="text-[13.5px]" style={{ color: "var(--warn-fg)" }}>{emailBlocked}</p>
@@ -81,17 +120,12 @@ export function CloseEmailComposer({
               type="button"
               className="btn-primary"
               disabled={pending || chosen.length === 0}
-              onClick={() =>
-                start(async () => {
-                  setError(null);
-                  const r = await sendCloseEmail({ societyId, period, recipients: chosen.map((p) => p.email) });
-                  if (r.error) return setError(r.error);
-                  setSentTo(r.sentTo ?? chosen.length);
-                  router.refresh();
-                })
-              }
+              onClick={() => {
+                setError(null);
+                setConfirming(true);
+              }}
             >
-              {pending ? "Sending…" : chosen.length === 0 ? "Choose who gets it" : `Send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}
+              {chosen.length === 0 ? "Choose who gets it" : `Review and send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}
             </button>
           )}
           {error && <p role="alert" className="text-[13px]" style={{ color: "var(--bad-fg)" }}>{error}</p>}
@@ -100,6 +134,54 @@ export function CloseEmailComposer({
           </p>
         </section>
       </aside>
+
+      <Modal open={confirming} onClose={() => !pending && setConfirming(false)} title="Check before sending" size="wide">
+        <div className="flex flex-col gap-3 text-[14px]">
+          <div className="flex flex-col gap-1.5 rounded-[var(--r-sm)] border border-[var(--border)] p-3">
+            <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">From</span><span>{from ?? "— not set up"}</span></div>
+            <div className="flex flex-wrap gap-x-3">
+              <span className="min-w-16 text-[var(--text-muted)]">To</span>
+              <ul className="flex flex-col">
+                {chosen.map((p) => (
+                  <li key={p.id}><strong>{p.email}</strong> <span className="text-[var(--text-muted)]">· {p.name}, {p.role}</span></li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">Subject</span><strong>{subject}</strong></div>
+          </div>
+          <p className="max-h-[40vh] overflow-y-auto whitespace-pre-line rounded-[var(--r-sm)] border border-[var(--border)] p-3 leading-relaxed">{body}</p>
+          <div className="flex flex-wrap gap-2">
+            {attachments.map((a) => (
+              <span key={a} className="inline-flex items-center gap-2 rounded-[var(--r-md)] border border-[var(--border)] px-3 py-1.5 text-[13px]">
+                <FileText size={15} aria-hidden /> {a}
+              </span>
+            ))}
+          </div>
+          {error && <p role="alert" className="text-[13px]" style={{ color: "var(--bad-fg)" }}>{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  setError(null);
+                  const r = await sendCloseEmail({ societyId, period, recipients: chosen.map((p) => p.email) });
+                  if (r.error) return setError(r.error);
+                  setConfirming(false);
+                  setSentTo(r.sentTo ?? chosen.length);
+                  router.refresh();
+                })
+              }
+            >
+              {pending ? "Sending…" : `Confirm and send to ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}
+            </button>
+            <button type="button" className="btn-secondary" disabled={pending} onClick={() => setConfirming(false)}>
+              Back
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

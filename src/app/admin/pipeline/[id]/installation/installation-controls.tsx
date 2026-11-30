@@ -14,6 +14,8 @@ import {
   signPhase,
   changeOnlooker,
   correctPhase,
+  reopenInstallation,
+  removePhase,
   correctBatchDates,
   correctBatchInstalledCount,
   correctBatchPhotos,
@@ -1970,6 +1972,81 @@ export function ChangeOnlookerControl({
           <div className="flex gap-2">
             <button type="submit" className="btn-primary btn-sm" disabled={pending || pick === currentId}>
               {pending ? "Saving…" : "Save"}
+            </button>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+}
+
+/** Undo "installation finished" — back in progress (2026-11-30). */
+export function ReopenInstallationControl({ pipelineId, live }: { pipelineId: string; live: boolean }) {
+  return (
+    <ReasonedAction
+      label="Undo finished"
+      title="Mark the installation in progress again?"
+      body="The last phase stays signed off and billing already started is unchanged. More days and phases can then be added, and the installation marked finished again."
+      confirm="Put back in progress"
+      live={live}
+      run={(reason) => reopenInstallation(pipelineId, reason)}
+    />
+  );
+}
+
+/** Remove the latest phase — its days go back to the phase in progress (2026-11-30). */
+export function RemovePhaseControl({ pipelineId, number, previous, live }: { pipelineId: string; number: number; previous: number; live: boolean }) {
+  return (
+    <ReasonedAction
+      label="Remove"
+      title={`Remove phase ${number}?`}
+      body={`Phase ${previous} becomes the last phase signed off, and phase ${number}'s days go back to the phase in progress. The billed count phase ${number} set is taken back — unless a month billed on it is already released, in which case it cannot be removed.`}
+      confirm={`Remove phase ${number}`}
+      live={live}
+      run={(reason) => removePhase(pipelineId, number, reason)}
+    />
+  );
+}
+
+function ReasonedAction({
+  label, title, body, confirm, live, run,
+}: {
+  label: string; title: string; body: string; confirm: string; live: boolean;
+  run: (reason: string) => Promise<{ error?: string } | { ok: true }>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [pending, startTransition] = useTransition();
+  return (
+    <>
+      <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      <Modal open={open} onClose={() => { setOpen(false); setError(undefined); }} title={title}>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(undefined);
+            startTransition(async () => {
+              const r = await run(reason);
+              if (r && "error" in r && r.error) setError(r.error);
+              else setOpen(false);
+            });
+          }}
+        >
+          <p className="text-sm text-[var(--text-muted)]">{body}</p>
+          <Field label={live ? "Why" : "Why (optional)"} htmlFor={`ra-${label}`}>
+            <input id={`ra-${label}`} className="field" value={reason} onChange={(e) => setReason(e.target.value)} required={live} />
+          </Field>
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary btn-sm" disabled={pending}>
+              {pending ? "Saving…" : confirm}
             </button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(false)}>
               Cancel

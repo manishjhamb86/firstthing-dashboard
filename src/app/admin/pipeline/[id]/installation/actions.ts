@@ -13,7 +13,7 @@ import { keptAtDemoOf } from "@/lib/circuit-load";
 import { alreadyInstalledCount } from "@/lib/installation-scope";
 import { refuseDateCorrector, refuseInstallationCorrector, refuseInstallationDates } from "@/lib/installation-dates";
 import { isSuperAdmin } from "@/lib/super-admin";
-import { phaseFigures, refusePhaseCountCorrection, refusePhaseThroughCorrection } from "@/lib/installation-phases";
+import { MAX_PHASES, phaseFigures, refusePhaseCountCorrection, refusePhaseThroughCorrection } from "@/lib/installation-phases";
 import { projectCircuitMonitoring } from "@/lib/monitoring-projection";
 import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 import { logger } from "@/lib/logger";
@@ -880,8 +880,11 @@ export async function addPlannedDay(pipelineId: string, input: PlannedDayInput &
   const who = await dateCorrector(input.reason, pipelineId, "planned_day", { allowAddDays: true });
   if ("error" in who) return who;
 
-  const project = await db.installationProject.findUnique({ where: { pipelineId }, select: { id: true } });
+  const project = await db.installationProject.findUnique({ where: { pipelineId }, select: { id: true, phases: { where: { isFinal: true }, select: { id: true } } } });
   if (!project) return { error: "No installation project is set up for this deal yet." };
+  // A finished installation takes no more days (2026-11-30, user's rule) —
+  // undo "finished" first.
+  if (project.phases.length > 0) return { error: "The installation is marked finished — undo that first to add another day." };
 
   const areaKey = input.areaKey.trim();
   if (!areaKey) return { error: "Every planned day needs an area." };
@@ -1390,5 +1393,92 @@ export async function correctBatchPhotos(
   });
   logger.info("installation.batch_photos_corrected", { actorId: who.actorId, pipelineId, batchId, removed: current.length - keep.length, added: add.length });
   revalidatePath(pathFor(pipelineId));
+  return { ok: true as const };
+}
+
+/**
+ * Undo "installation finished" (2026-11-30, user-asked): the last phase stays
+ * signed off, but no longer closes the installation — more days and phases
+ * can be added again. Billing already started is untouched.
+ */
+export async function reopenInstallation(pipelineId: string, reason: string) {
+  const who = await dateCorrector(reason, pipelineId, "reopen_installation");
+  if ("error" in who) return who;
+  const project = await db.installationProject.findUnique({ where: { pipelineId }, include: { phases: true, certificate: true } });
+  const final = project?.phases.find((p) => p.isFinal);
+  if (!project || !final) return { error: "The installation is not marked finished." };
+  if (final.number >= MAX_PHASES) return { error: `Phase ${MAX_PHASES} is the last phase an installation can have, so it must stay the finished one.` };
+  await db.$transaction(async (tx) => {
+    await tx.installationPhase.update({ where: { id: final.id }, data: { isFinal: false } });
+    if (project.certificate?.completedAt) {
+      await tx.completionCertificate.update({ where: { id: project.certificate.id }, data: { completedAt: null, completedById: null } });
+    }
+    await logChange(tx, {
+      entity: "installation_phase", entityId: final.id, kind: "edit", field: "isFinal",
+      oldValue: true, newValue: false, reason: reason.trim() || null, actorId: who.actorId,
+    });
+  });
+  logger.info("installation.reopened", { actorId: who.actorId, pipelineId, phase: final.number });
+  revalidatePath(pathFor(pipelineId));
+  revalidatePath(`/admin/pipeline/${pipelineId}`);
+  return { ok: true as const };
+}
+
+/**
+ * Remove the latest phase (2026-11-30, user-asked): its days go back to the
+ * phase in progress and the previous phase is the last one signed off. The
+ * billed count it set is taken back — unless a month billed on it is already
+ * released, which stands. Phase 1 is the completion certificate and the
+ * deal's first billing day, so it is corrected, never removed.
+ */
+export async function removePhase(pipelineId: string, number: number, reason: string) {
+  const who = await dateCorrector(reason, pipelineId, "remove_phase");
+  if ("error" in who) return who;
+  const project = await db.installationProject.findUnique({
+    where: { pipelineId },
+    include: { phases: true, certificate: true, pipeline: { select: { siteSurvey: { select: { id: true } } } } },
+  });
+  const phase = project?.phases.find((p) => p.number === number);
+  if (!project || !phase) return { error: "That phase is no longer on record." };
+  if (number === 1) return { error: "Phase 1 is the completion certificate and the first billing day — correct it instead." };
+  if (number !== Math.max(...project.phases.map((p) => p.number))) return { error: "Only the latest phase can be removed." };
+
+  const circuits = project.pipeline.siteSurvey
+    ? await db.circuit.findMany({ where: { siteSurveyId: project.pipeline.siteSurvey.id, voidedAt: null }, select: { id: true } })
+    : [];
+  const changes = await db.representedCountChange.findMany({
+    where: { circuitId: { in: circuits.map((c) => c.id) }, reason: { startsWith: `Phase ${number}` } },
+    orderBy: { recordedAt: "asc" },
+  });
+  const released = await db.monthlyCalculation.findFirst({
+    where: { societyId: project.societyId, releasedAt: { not: null }, status: { not: "superseded" } },
+    orderBy: { period: "desc" },
+    select: { period: true },
+  });
+  const billed = changes.find((c) => released && c.effectiveFrom <= released.period);
+  if (billed) {
+    logger.warn("installation.phase_remove_refused", { actorId: who.actorId, pipelineId, number, period: released!.period });
+    return { error: `Phase ${number}'s count is already billed in a released month (${released!.period}) — that bill stands, so the phase cannot be removed. Correct it instead.` };
+  }
+
+  await db.$transaction(async (tx) => {
+    // Put each circuit back to the count it had before this phase.
+    const firstByCircuit = new Map<string, number>();
+    for (const c of changes) if (!firstByCircuit.has(c.circuitId)) firstByCircuit.set(c.circuitId, c.previousCount);
+    for (const [circuitId, count] of firstByCircuit) await tx.circuit.update({ where: { id: circuitId }, data: { representedLightCount: count } });
+    if (changes.length) await tx.representedCountChange.deleteMany({ where: { id: { in: changes.map((c) => c.id) } } });
+    if (phase.isFinal && project.certificate?.completedAt) {
+      await tx.completionCertificate.update({ where: { id: project.certificate.id }, data: { completedAt: null, completedById: null } });
+    }
+    await tx.installationPhase.delete({ where: { id: phase.id } });
+    await logChange(tx, {
+      entity: "installation_phase", entityId: phase.id, kind: "delete", field: "phase",
+      oldValue: { number, throughDay: phase.throughDay, signedAt: phase.signedAt, lightsOverride: phase.lightsOverride, isFinal: phase.isFinal, countChanges: changes.map((c) => ({ circuitId: c.circuitId, from: c.previousCount, to: c.nextCount, effectiveFrom: c.effectiveFrom })) },
+      newValue: null, reason: reason.trim() || null, actorId: who.actorId,
+    });
+  });
+  logger.info("installation.phase_removed", { actorId: who.actorId, pipelineId, number, countChangesUndone: changes.length });
+  revalidatePath(pathFor(pipelineId));
+  revalidatePath(`/admin/pipeline/${pipelineId}`);
   return { ok: true as const };
 }

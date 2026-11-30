@@ -37,6 +37,8 @@ import {
   BatchCaptureForm,
   PhaseSignoffControl,
   CorrectPhaseControl,
+  ReopenInstallationControl,
+  RemovePhaseControl,
   ChangeOnlookerControl,
   PlannedDayActions,
   ProjectSetupForm,
@@ -140,6 +142,9 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
   const installationFinished = (project?.phases ?? []).some((ph) => ph.isFinal);
   if (installationFinished) canCorrectDates = isSuperAdmin(session.user.email);
   const canAddPlannedDay = canCorrectDates || (canAddDaysPerm && !installationFinished);
+  // A finished installation takes no new day (2026-11-30, user's rule) —
+  // "Undo finished" brings the installation back in progress first.
+  const canAddNewDay = canAddPlannedDay && !installationFinished;
   const surveyed = (pipeline.siteSurvey?.areas ?? []).reduce((n, a) => n + a.count, 0);
   // A demo circuit's own lights are replaced before the full crew ever
   // arrives (2026-10-17, user-asked, then corrected): shown as its own
@@ -743,7 +748,7 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
               </tbody>
             </table>
           </div>
-          {canAddPlannedDay && (
+          {canAddNewDay && (
             <AddPlannedDayForm pipelineId={pipeline.id} areas={[...new Set(project.plannedDays.map((d) => d.areaKey))]} />
           )}
           {[...dayGates.values()].some((g) => !g.canStart) && (
@@ -881,9 +886,12 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <CardTitle>Installation complete</CardTitle>
             {finished && (
-              <Link href={`/admin/pipeline/${pipeline.id}/installation/certificate`} className="btn-tone-info">
-                Work completion certificate
-              </Link>
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {canCorrectDates && <ReopenInstallationControl pipelineId={pipeline.id} live={!demoMode} />}
+                <Link href={`/admin/pipeline/${pipeline.id}/installation/certificate`} className="btn-tone-info">
+                  Work completion certificate
+                </Link>
+              </span>
             )}
           </div>
           {figures.length === 0 ? (
@@ -967,6 +975,9 @@ export default async function InstallationPage({ params }: { params: Promise<{ i
                                 throughOptions={phaseThroughOptions(phaseDays, phaseRecords, f.number)}
                                 dayCounts={phaseDays.filter((x) => x.installedCount !== null).map((x) => ({ day: x.day, count: x.installedCount! }))}
                               />
+                              {f.number > 1 && i === figures.length - 1 && (
+                                <RemovePhaseControl pipelineId={pipeline.id} number={f.number} previous={f.number - 1} live={!demoMode} />
+                              )}
                             </td>
                           )}
                         </tr>

@@ -109,9 +109,17 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
                     </td>
                     <td><EmailChip emailedAt={r.emailedAt ? new Date(r.emailedAt) : null} ready={r.emailReady} /></td>
                     <td style={{ textAlign: "right" }}>
-                      <Link href={href} className="btn-secondary" style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
-                        {NEXT[r.stage]}
-                      </Link>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                        {r.emailReady && (
+                          // Test before emailing the society (2026-11-30, user-asked).
+                          <Link href={`/admin/billing/close/${r.societyId}/email?period=${period}#test`} className="btn-ghost btn-sm">
+                            Send test
+                          </Link>
+                        )}
+                        <Link href={href} className="btn-secondary" style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
+                          {NEXT[r.stage]}
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 );

@@ -78,10 +78,11 @@ export function CloseEmailComposer({
           )}
           <p className="text-[12.5px] text-[var(--text-muted)]">From the society&apos;s member register.</p>
         </section>
-        {canSend && !emailBlocked && (
-          <section className="card flex flex-col gap-2 p-5">
+        {canSend && (
+          <section id="test" className="card flex scroll-mt-24 flex-col gap-2 p-5">
             <h2 className="text-[15px] font-bold">Send a test first</h2>
             <p className="text-[12.5px] text-[var(--text-muted)]">The same message and attachments, to one address. Marked as a test; the society gets nothing.</p>
+            {emailBlocked && <p className="text-[12.5px]" style={{ color: "var(--warn-fg)" }}>{emailBlocked}</p>}
             <label htmlFor="close-test-to" className="sr-only">Test address</label>
             <input
               id="close-test-to"
@@ -90,11 +91,12 @@ export function CloseEmailComposer({
               value={testAddress}
               onChange={(e) => { setTestAddress(e.target.value); setTestNote(null); }}
               placeholder="you@firsthing.earth"
+              disabled={!!emailBlocked}
             />
             <button
               type="button"
               className="btn-secondary"
-              disabled={testPending || !testAddress.trim()}
+              disabled={testPending || !testAddress.trim() || !!emailBlocked}
               onClick={() =>
                 startTest(async () => {
                   setTestNote(null);

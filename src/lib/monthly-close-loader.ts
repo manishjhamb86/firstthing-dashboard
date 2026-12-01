@@ -150,10 +150,10 @@ export async function loadCloseRows(period: string, onlySocietyId?: string): Pro
 const AUTHORITY_LABEL: Record<string, string> = { office_bearer: "Office-bearer", committee: "Committee", manager: "Manager" };
 
 /**
- * Who the month's email can go to: the society's member register, and its
- * active portal accounts (2026-12-01, user-caught: a society with a portal
- * login but no email on the register had nobody to send to). One entry per
- * address, the register first.
+ * Who the month's email can go to: the society's member register — or, when
+ * no member has an email, its active portal accounts (2026-12-01, user-caught:
+ * a society with a portal login but no email on the register had nobody to
+ * send to). One entry per address.
  */
 export async function closeRecipients(societyId: string) {
   const [members, accounts] = await Promise.all([
@@ -177,6 +177,10 @@ export async function closeRecipients(societyId: string) {
     out.push({ id, name, email: e, role });
   };
   for (const m of members) add(m.id, m.name, m.email, m.position.name);
-  for (const a of accounts) add(a.id, a.name ?? a.email, a.email, `Portal account · ${AUTHORITY_LABEL[a.portalAuthority ?? ""] ?? "member"}`);
+  // The register decides; its portal accounts are offered only when no
+  // member has an email (2026-12-01, the user's rule).
+  if (out.length === 0) {
+    for (const a of accounts) add(a.id, a.name ?? a.email, a.email, `Portal account · ${AUTHORITY_LABEL[a.portalAuthority ?? ""] ?? "member"}`);
+  }
   return out;
 }

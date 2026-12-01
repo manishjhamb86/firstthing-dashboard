@@ -69,14 +69,30 @@ export function CloseEmailComposer({
               {societyName} has no email address on its member register or its portal accounts. Add one to a member on the society page first.
             </p>
           ) : (
-            people.map((p) => (
+            <>
+            {people.length > 1 && (
+              <button
+                type="button"
+                className="self-start text-[13px] font-semibold"
+                style={{ color: "var(--accent)" }}
+                onClick={() => setOff(people.every((p) => !off[p.id]) ? Object.fromEntries(people.map((p) => [p.id, true])) : {})}
+              >
+                {people.every((p) => !off[p.id]) ? "Select none" : "Select all"}
+              </button>
+            )}
+            {people.map((p) => (
               <label key={p.id} className="flex min-h-[52px] cursor-pointer items-center gap-3 rounded-[var(--r-md)] border border-[var(--field-border)] px-3 py-1.5 text-[13.5px]">
                 <input type="checkbox" checked={!off[p.id]} onChange={() => setOff({ ...off, [p.id]: !off[p.id] })} className="h-[18px] w-[18px]" />
                 <span><strong>{p.name}</strong> · {p.role}<br /><span className="text-[var(--text-muted)]">{p.email}</span></span>
               </label>
-            ))
+            ))}
+            </>
           )}
-          <p className="text-[12.5px] text-[var(--text-muted)]">From the society&apos;s member register and its portal accounts.</p>
+          <p className="text-[12.5px] text-[var(--text-muted)]">
+            {people.some((p) => p.role.startsWith("Portal account"))
+              ? "No member on the register has an email, so the society's portal accounts are listed."
+              : "From the society's member register."}
+          </p>
         </section>
         {canSend && (
           <section id="test" className="card flex scroll-mt-24 flex-col gap-2 p-5">

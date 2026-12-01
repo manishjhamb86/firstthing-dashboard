@@ -144,8 +144,8 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
                       )}
                     </td>
                     <td><EmailChip emailedAt={r.emailedAt ? new Date(r.emailedAt) : null} ready={r.emailReady} /></td>
-                    <td style={{ textAlign: "right" }}>
-                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div className="inline-flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
                         {r.emailReady && !r.emailedAt && (
                           // Test before emailing the society (2026-11-30, user-asked).
                           <Link href={`/admin/billing/close/${r.societyId}/email?period=${period}#test`} className="btn-tone-ok-soft">

@@ -726,6 +726,12 @@ textarea.field {
 .tbl tbody tr.close-row-bill > td { background: color-mix(in srgb, var(--accent-subtle) 65%, var(--surface)); }
 .tbl tbody tr.close-row-email > td { background: color-mix(in srgb, var(--ok-bg) 55%, var(--surface)); }
 .tbl tbody tr.close-row-done > td { background: var(--surface); }
+/* On a green-tinted row the light-green Send test would melt into it: it
+   takes a white fill and a firmer green edge there (2026-12-01, user-caught). */
+.tbl tbody tr.close-row-email .btn-tone-ok-soft {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--ok-fg) 45%, var(--surface));
+}
 
 /* Rehearse (2026-12-01, the button colour system): the light version of a
    send — same green family, nothing reaches anyone. */

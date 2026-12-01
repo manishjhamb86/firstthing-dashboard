@@ -36,6 +36,15 @@ const NEXT: Record<CloseStage, string> = {
   done: "View",
 };
 
+// One look per step, so the next action reads at a glance (2026-12-01,
+// user-asked): sending is green, a test is teal, a finished row is plain.
+const NEXT_CLASS: Record<CloseStage, string> = {
+  report: "btn-tone-warn",
+  bill: "btn-primary",
+  email: "btn-tone-ok",
+  done: "btn-outline",
+};
+
 /** The societies for the month — filter by next step, search by name, open one. */
 export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
   const [filter, setFilter] = useState<"all" | CloseStage>("all");
@@ -112,11 +121,11 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
                       <div className="inline-flex flex-wrap items-center justify-end gap-2">
                         {r.emailReady && (
                           // Test before emailing the society (2026-11-30, user-asked).
-                          <Link href={`/admin/billing/close/${r.societyId}/email?period=${period}#test`} className="btn-ghost btn-sm">
+                          <Link href={`/admin/billing/close/${r.societyId}/email?period=${period}#test`} className="btn-tone-info btn-sm" style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
                             Send test
                           </Link>
                         )}
-                        <Link href={href} className="btn-secondary" style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
+                        <Link href={href} className={NEXT_CLASS[r.stage]} style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
                           {NEXT[r.stage]}
                         </Link>
                       </div>

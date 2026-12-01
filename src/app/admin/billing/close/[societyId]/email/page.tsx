@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { formatInstant, monthLabel } from "@/lib/format-date";
 import { defaultClosePeriod } from "@/lib/monthly-close";
 import { closeRecipients } from "@/lib/monthly-close-loader";
-import { closeEmailValues } from "@/lib/monthly-close-email";
+import { loadMonthlyCloseTemplate, closeEmailValues } from "@/lib/monthly-close-email";
 import { savingsReportFileName } from "@/lib/savings-report-pdf";
 import { emailBlockedReason } from "@/lib/ses";
 import { isOps, requireBillingReader } from "../../../access";
@@ -51,7 +51,11 @@ export default async function CloseEmailPage({
 
   const [people, history] = await Promise.all([
     closeRecipients(societyId),
-    db.monthlyCloseEmail.findMany({ where: { societyId, period }, orderBy: { sentAt: "desc" }, select: { id: true, sentAt: true, recipients: true } }),
+    db.emailLog.findMany({
+      where: { societyId, period, kind: { in: ["monthly_close", "monthly_close_test"] } },
+      orderBy: { sentAt: "desc" },
+      select: { id: true, sentAt: true, toAddresses: true, kind: true, status: true, resentFromId: true },
+    }),
   ]);
   const attachments = [
     ...(row.circuits.length ? [savingsReportFileName(row.name, period)] : []),
@@ -74,15 +78,20 @@ export default async function CloseEmailPage({
         from={process.env.SES_FROM_EMAIL ? `${process.env.SES_FROM_NAME || "FirsThing.earth"} <${process.env.SES_FROM_EMAIL}>` : null}
         backHref={back}
         testTo={gate.actor.email}
+        bcc={(await loadMonthlyCloseTemplate()).bcc}
       />
       {history.length > 0 && (
         <section className="card mt-6 p-5">
           <h2 className="mb-2 text-[15px] font-bold">Sent for {monthLabel(period)}</h2>
           <ul className="flex flex-col gap-1.5 text-[13.5px]">
             {history.map((h) => (
-              <li key={h.id}><span className="num text-[var(--text-muted)]">{formatInstant(h.sentAt)}</span> — {h.recipients.join(", ")}</li>
+              <li key={h.id}>
+                <Link href={`/admin/emails/${h.id}`} className="num" style={{ color: "var(--accent)" }}>{formatInstant(h.sentAt)}</Link> — {h.toAddresses.join(", ")}
+                <span className="text-[var(--text-muted)]">{[h.kind === "monthly_close_test" ? "test" : null, h.resentFromId ? "resend" : null, h.status !== "sent" ? "failed" : null].filter(Boolean).map((t) => ` · ${t}`).join("")}</span>
+              </li>
             ))}
           </ul>
+          <Link href={`/admin/emails?society=${societyId}`} className="mt-3 inline-block text-[13px] font-semibold" style={{ color: "var(--accent)" }}>All emails to {row.name} →</Link>
         </section>
       )}
     </>

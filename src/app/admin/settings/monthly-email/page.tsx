@@ -27,6 +27,7 @@ export default async function MonthlyEmailTemplatePage() {
       <TemplateEditor
         initialSubject={t.subject}
         initialBody={t.body}
+        initialBcc={t.bcc}
         words={Object.entries(TEMPLATE_WORDS).map(([k, hint]) => ({ key: k, hint }))}
         savedNote={t.isDefault ? "Using the standard wording — nothing saved yet." : `Last saved ${t.updatedAt ? formatInstant(t.updatedAt) : ""}${t.updatedBy ? ` by ${t.updatedBy}` : ""}.`}
         canEdit={isOps(gate.actor)}

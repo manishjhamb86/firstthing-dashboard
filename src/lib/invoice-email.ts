@@ -62,7 +62,10 @@ export async function sendInvoiceReadyEmail(invoiceId: string): Promise<void> {
     <p style="color:#6C7A93;font-size:13px">— FirsThing</p>
   `;
 
-  const r = await sendEmail({ to, subject: `Invoice ${invoice.number} for ${societyName} — ${period}`, html, text });
+  const r = await sendEmail({
+    to, subject: `Invoice ${invoice.number} for ${societyName} — ${period}`, html, text,
+    log: { kind: "invoice_ready", societyId: invoice.calculation.societyId, period: invoice.calculation.period },
+  });
   if (r.error) {
     logger.warn("email.invoice_ready_failed", { invoiceId, societyId: invoice.calculation.societyId, error: r.error });
   } else {

@@ -18,14 +18,16 @@ const SAMPLE: Record<TemplateWord, string> = {
 };
 
 export function TemplateEditor({
-  initialSubject, initialBody, words, savedNote, canEdit,
-}: { initialSubject: string; initialBody: string; words: { key: string; hint: string }[]; savedNote: string; canEdit: boolean }) {
+  initialSubject, initialBody, initialBcc, words, savedNote, canEdit,
+}: { initialSubject: string; initialBody: string; initialBcc: string[]; words: { key: string; hint: string }[]; savedNote: string; canEdit: boolean }) {
   const router = useRouter();
   const [subject, setSubject] = useState(initialSubject);
   const [body, setBody] = useState(initialBody);
+  const [bcc, setBcc] = useState(initialBcc.join(", "));
+  const bccList = bcc.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
   const [pending, start] = useTransition();
   const [note, setNote] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
-  const dirty = subject !== initialSubject || body !== initialBody;
+  const dirty = subject !== initialSubject || body !== initialBody || bccList.join(",") !== initialBcc.join(",");
   const problem = refuseTemplate(subject, body);
 
   return (
@@ -36,6 +38,13 @@ export function TemplateEditor({
         </Field>
         <Field label="Message" htmlFor="tpl-body">
           <textarea id="tpl-body" className="field" rows={14} value={body} onChange={(e) => setBody(e.target.value)} disabled={!canEdit || pending} style={{ lineHeight: 1.6 }} />
+        </Field>
+        <Field
+          label="BCC on every email sent by hand"
+          htmlFor="tpl-bcc"
+          hint="Copied blind on the monthly email, test sends and resends, so the team sees exactly what went out. Separate addresses with commas. Leave empty for none."
+        >
+          <input id="tpl-bcc" className="field" value={bcc} onChange={(e) => setBcc(e.target.value)} disabled={!canEdit || pending} placeholder="bill@firsthing.earth" />
         </Field>
         <div>
           <p className="mb-2 text-[13px] font-semibold">Fill-in words</p>
@@ -57,7 +66,7 @@ export function TemplateEditor({
               onClick={() =>
                 start(async () => {
                   setNote(null);
-                  const r = await saveMonthlyCloseTemplate(subject, body);
+                  const r = await saveMonthlyCloseTemplate(subject, body, bccList);
                   if (r.error) return setNote({ tone: "bad", text: r.error });
                   setNote({ tone: "ok", text: "Saved — every society's next email uses it." });
                   router.refresh();

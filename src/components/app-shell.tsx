@@ -175,6 +175,8 @@ export function AppShell({
       // Where each month starts: report → bill → email (2026-11-18).
       showBilling && { href: "/admin/billing/close", label: "Monthly close", icon: Receipt },
       showBilling && { href: "/admin/billing/intake", label: "Invoice intake", icon: Receipt },
+      // Every email the app sent, with resend (2026-12-01).
+      showBilling && { href: "/admin/emails", label: "Sent emails", icon: Receipt },
       showBilling && { href: "/admin/billing/deviations", label: "Deviations", icon: Receipt },
       showBilling && { href: "/admin/retail-customers", label: "Retail customers", icon: Receipt },
     ]),

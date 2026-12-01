@@ -438,6 +438,7 @@ model Society {
   starListings             StarListing[]
 
   monthlyCloseEmails MonthlyCloseEmail[]
+  emailLogs          EmailLog[]
 
   customerVisits       CustomerVisit[]
   testimonials         Testimonial[]
@@ -697,6 +698,7 @@ model AdminUser {
 
   messageTemplatesUpdated MessageTemplate[]   @relation("MessageTemplateUpdatedBy")
   monthlyCloseEmailsSent  MonthlyCloseEmail[] @relation("MonthlyCloseEmailSentBy")
+  emailsSent              EmailLog[]          @relation("EmailLogSentBy")
 
   customerVisitsLogged   CustomerVisit[] @relation("CustomerVisitLoggedBy")
   customerVisitsReviewed CustomerVisit[] @relation("CustomerVisitReviewedBy")
@@ -5908,6 +5910,9 @@ model MessageTemplate {
   key         String     @id
   subject     String
   body        String
+  /// Copied (BCC) on every email someone sends by hand with this template,
+  /// so the team sees exactly what went out (2026-12-01, user-asked).
+  bcc         String[]   @default([])
   updatedAt   DateTime   @updatedAt @map("updated_at")
   updatedById String?    @map("updated_by_id")
   updatedBy   AdminUser? @relation("MessageTemplateUpdatedBy", fields: [updatedById], references: [id])
@@ -6119,4 +6124,41 @@ model InstallationPhase {
 
   @@unique([projectId, number])
   @@map("installation_phases")
+}
+
+/// Every email the app sends (2026-12-01, user-asked: "every sent email
+/// should be available in history with its content and to whom it was sent",
+/// and can be resent). Written by sendEmail itself, so nothing goes out
+/// unrecorded. Attachments are stored as sent, under the private Emails/
+/// prefix, so a resend carries the exact same files.
+model EmailLog {
+  id            String    @id @default(cuid())
+  /// monthly_close | monthly_close_test | invoice_ready | settings_test | resend
+  kind          String
+  societyId     String?   @map("society_id")
+  period        String?
+  fromAddress   String    @map("from_address")
+  toAddresses   String[]  @map("to_addresses")
+  bccAddresses  String[]  @default([]) @map("bcc_addresses")
+  subject       String
+  textBody      String    @map("text_body")
+  htmlBody      String    @map("html_body")
+  /// [{ fileName, contentType, size, key }]
+  attachments   Json      @default("[]")
+  /// sent | failed
+  status        String
+  error         String?
+  messageId     String?   @map("message_id")
+  sentAt        DateTime  @default(now()) @map("sent_at")
+  sentById      String?   @map("sent_by_id")
+  resentFromId  String?   @map("resent_from_id")
+
+  society    Society?   @relation(fields: [societyId], references: [id], onDelete: SetNull)
+  sentBy     AdminUser? @relation("EmailLogSentBy", fields: [sentById], references: [id])
+  resentFrom EmailLog?  @relation("EmailLogResend", fields: [resentFromId], references: [id], onDelete: SetNull)
+  resends    EmailLog[] @relation("EmailLogResend")
+
+  @@index([societyId, sentAt])
+  @@index([sentAt])
+  @@map("email_logs")
 }

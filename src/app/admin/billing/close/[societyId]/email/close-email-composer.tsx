@@ -11,10 +11,10 @@ type Person = { id: string; name: string; email: string; role: string };
 
 /** The message as it will go out, who gets it, and the one Send. */
 export function CloseEmailComposer({
-  societyId, period, societyName, subject, body, attachments, people, canSend, emailBlocked, from, backHref, testTo = "",
+  societyId, period, societyName, subject, body, attachments, people, canSend, emailBlocked, from, backHref, testTo = "", bcc = [],
 }: {
   societyId: string; period: string; societyName: string; subject: string; body: string; attachments: string[];
-  people: Person[]; canSend: boolean; emailBlocked: string | null; from: string | null; backHref: string;
+  people: Person[]; canSend: boolean; emailBlocked: string | null; from: string | null; backHref: string; bcc?: string[];
   /** Prefills the test address — the signed-in admin's own. */
   testTo?: string;
 }) {
@@ -48,6 +48,7 @@ export function CloseEmailComposer({
       <section aria-label="Message" className="card min-w-0 overflow-hidden" style={{ flex: "999 1 520px" }}>
         <div className="flex flex-col gap-2 border-b border-[var(--border)] p-5 text-[14px]">
           <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">From</span><span>{from ?? "— not set up"}</span></div>
+          {bcc.length > 0 && <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">Bcc</span><span>{bcc.join(", ")}</span></div>}
           <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">To</span><span className="break-all">{chosen.length ? chosen.map((p) => p.email).join(", ") : "Nobody chosen"}</span></div>
           <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">Subject</span><strong>{subject}</strong></div>
         </div>
@@ -157,6 +158,7 @@ export function CloseEmailComposer({
         <div className="flex flex-col gap-3 text-[14px]">
           <div className="flex flex-col gap-1.5 rounded-[var(--r-sm)] border border-[var(--border)] p-3">
             <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">From</span><span>{from ?? "— not set up"}</span></div>
+          {bcc.length > 0 && <div className="flex flex-wrap gap-x-3"><span className="min-w-16 text-[var(--text-muted)]">Bcc</span><span>{bcc.join(", ")}</span></div>}
             <div className="flex flex-wrap gap-x-3">
               <span className="min-w-16 text-[var(--text-muted)]">To</span>
               <ul className="flex flex-col">

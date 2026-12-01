@@ -10,11 +10,16 @@ import {
 export async function loadMonthlyCloseTemplate() {
   const row = await db.messageTemplate.findUnique({
     where: { key: MONTHLY_CLOSE_TEMPLATE_KEY },
-    select: { subject: true, body: true, updatedAt: true, updatedBy: { select: { name: true, email: true } } },
+    select: { subject: true, body: true, bcc: true, updatedAt: true, updatedBy: { select: { name: true, email: true } } },
   });
   return row
-    ? { subject: row.subject, body: row.body, updatedAt: row.updatedAt, updatedBy: row.updatedBy?.name ?? row.updatedBy?.email ?? null, isDefault: false }
-    : { ...DEFAULT_MONTHLY_CLOSE_TEMPLATE, updatedAt: null, updatedBy: null, isDefault: true };
+    ? { subject: row.subject, body: row.body, bcc: row.bcc, updatedAt: row.updatedAt, updatedBy: row.updatedBy?.name ?? row.updatedBy?.email ?? null, isDefault: false }
+    : { ...DEFAULT_MONTHLY_CLOSE_TEMPLATE, bcc: [] as string[], updatedAt: null, updatedBy: null, isDefault: true };
+}
+
+/** Who is copied (BCC) on every email someone sends by hand (2026-12-01). */
+export async function manualEmailBcc(): Promise<string[]> {
+  return (await loadMonthlyCloseTemplate()).bcc;
 }
 
 /** The filled subject and body for one society's month — what the email page previews and what is sent. */

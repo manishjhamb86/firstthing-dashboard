@@ -10,7 +10,7 @@ import { runZohoSync, describeSync } from "@/lib/zoho-invoice-sync";
 import { requireBillingOps } from "../access";
 import { publishSavingsReport } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly/actions";
 import { closeRecipients, loadCloseRows } from "@/lib/monthly-close-loader";
-import { closeEmailValues } from "@/lib/monthly-close-email";
+import { closeEmailValues, manualEmailBcc } from "@/lib/monthly-close-email";
 import { buildSavingsReportPdf, savingsReportFileName } from "@/lib/savings-report-pdf";
 import {
   cleanRecipients, MONTHLY_CLOSE_TEMPLATE_KEY, refuseTemplate, textToHtml,
@@ -67,9 +67,12 @@ export async function fetchBillFromZoho(societyId: string, period: string): Prom
 }
 
 /** The template — the same message for every society. */
-export async function saveMonthlyCloseTemplate(subject: string, body: string): Promise<{ error?: string }> {
+export async function saveMonthlyCloseTemplate(subject: string, body: string, bccInput: string[] = []): Promise<{ error?: string }> {
   const ops = await requireBillingOps();
   if (!ops.ok) return { error: ops.error };
+  const bcc = [...new Set(bccInput.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  const badBcc = bcc.find((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  if (badBcc) return { error: `"${badBcc}" is not an email address.` };
   const refusal = refuseTemplate(subject, body);
   if (refusal) {
     logger.warn("monthly_close.template_refused", { actorId: ops.actor.id, reason: refusal });
@@ -77,8 +80,8 @@ export async function saveMonthlyCloseTemplate(subject: string, body: string): P
   }
   await db.messageTemplate.upsert({
     where: { key: MONTHLY_CLOSE_TEMPLATE_KEY },
-    create: { key: MONTHLY_CLOSE_TEMPLATE_KEY, subject: subject.trim(), body: body.trim(), updatedById: ops.actor.id },
-    update: { subject: subject.trim(), body: body.trim(), updatedById: ops.actor.id },
+    create: { key: MONTHLY_CLOSE_TEMPLATE_KEY, subject: subject.trim(), body: body.trim(), bcc, updatedById: ops.actor.id },
+    update: { subject: subject.trim(), body: body.trim(), bcc, updatedById: ops.actor.id },
   });
   logger.info("monthly_close.template_saved", { actorId: ops.actor.id });
   revalidatePath("/admin/settings/monthly-email");
@@ -123,7 +126,11 @@ export async function sendCloseEmail(input: { societyId: string; period: string;
   if ("error" in built) return { error: built.error };
   const { attachments, reportIds } = built;
 
-  const sent = await sendEmail({ to, subject: filled.subject, text: filled.body, html: textToHtml(filled.body), attachments });
+  const sent = await sendEmail({
+    to, subject: filled.subject, text: filled.body, html: textToHtml(filled.body), attachments,
+    bcc: await manualEmailBcc(),
+    log: { kind: "monthly_close", societyId: input.societyId, period: input.period, actorId: ops.actor.id },
+  });
   if (sent.error) {
     logger.warn("monthly_close.email_failed", { actorId: ops.actor.id, societyId: input.societyId, period: input.period, error: sent.error });
     return { error: `The email was not sent: ${sent.error}` };
@@ -197,7 +204,11 @@ export async function sendCloseTestEmail(input: { societyId: string; period: str
   if ("error" in built) return { error: built.error };
 
   const body = `${TEST_NOTE}\n\n${filled.body}`;
-  const sent = await sendEmail({ to: [to], subject: `[Test] ${filled.subject}`, text: body, html: textToHtml(body), attachments: built.attachments });
+  const sent = await sendEmail({
+    to: [to], subject: `[Test] ${filled.subject}`, text: body, html: textToHtml(body), attachments: built.attachments,
+    bcc: (await manualEmailBcc()).filter((e) => e !== to),
+    log: { kind: "monthly_close_test", societyId: input.societyId, period: input.period, actorId: ops.actor.id },
+  });
   if (sent.error) {
     logger.warn("monthly_close.test_email_failed", { actorId: ops.actor.id, societyId: input.societyId, period: input.period, error: sent.error });
     return { error: `The test was not sent: ${sent.error}` };

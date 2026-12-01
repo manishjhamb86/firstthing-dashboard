@@ -22,6 +22,7 @@ export async function sendTestEmail(to: string): Promise<{ ok?: true; error?: st
     subject: "FirsThing — test email",
     text: "This is a test email from FirsThing's admin settings. If you received this, email is working.",
     html: "<p>This is a test email from FirsThing's admin settings. If you received this, email is working.</p>",
+    log: { kind: "settings_test", actorId: admin.id },
   });
   if (r.error) {
     logger.warn("email.test_failed", { actorId: admin.id, to: address, error: r.error });

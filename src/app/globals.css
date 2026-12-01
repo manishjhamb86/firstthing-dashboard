@@ -720,6 +720,39 @@ textarea.field {
 /* .btn-tone-info — informational output: print, export, open a report. A
    deeper, greener blue than --accent, so it reads as a different KIND of
    action rather than a second primary competing for the same attention. */
+/* Rehearse (2026-12-01, the button colour system): the light version of a
+   send — same green family, nothing reaches anyone. */
+.btn-tone-ok-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border: 1px solid var(--ok-line);
+}
+.btn-tone-ok-soft:hover { filter: brightness(0.97); }
+/* Just look: neutral outline, no brand colour — only opens a page. */
+.btn-neutral {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--field-border);
+}
+.btn-neutral:hover { background: var(--surface-hover); }
 .btn-tone-info {
   background: var(--info-fg);
   color: var(--text-on-accent);

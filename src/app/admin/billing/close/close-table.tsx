@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Search } from "lucide-react";
+import { Eye, FileCheck, FlaskConical, Receipt, Search, Send } from "lucide-react";
 import type { BillState, CloseStage, ReportState } from "@/lib/monthly-close";
 import { BillChip, EmailChip, ReportChip } from "./close-ui";
 
@@ -36,13 +36,21 @@ const NEXT: Record<CloseStage, string> = {
   done: "View",
 };
 
-// One look per step, so the next action reads at a glance (2026-12-01,
-// user-asked): sending is green, a test is teal, a finished row is plain.
+// The button colour system (2026-12-01, designed and approved): fill shows
+// how much a click commits — solid changes something, light rehearses,
+// outline only opens — colour names the step, and each carries its own icon
+// so none is told apart by colour alone. Green is the send, and nothing else.
 const NEXT_CLASS: Record<CloseStage, string> = {
   report: "btn-tone-warn",
   bill: "btn-primary",
   email: "btn-tone-ok",
-  done: "btn-outline",
+  done: "btn-neutral",
+};
+const NEXT_ICON: Record<CloseStage, typeof Send> = {
+  report: FileCheck,
+  bill: Receipt,
+  email: Send,
+  done: Eye,
 };
 
 /** The societies for the month — filter by next step, search by name, open one. */
@@ -119,14 +127,14 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
                     <td><EmailChip emailedAt={r.emailedAt ? new Date(r.emailedAt) : null} ready={r.emailReady} /></td>
                     <td style={{ textAlign: "right" }}>
                       <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                        {r.emailReady && (
+                        {r.emailReady && !r.emailedAt && (
                           // Test before emailing the society (2026-11-30, user-asked).
-                          <Link href={`/admin/billing/close/${r.societyId}/email?period=${period}#test`} className="btn-tone-info btn-sm" style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
-                            Send test
+                          <Link href={`/admin/billing/close/${r.societyId}/email?period=${period}#test`} className="btn-tone-ok-soft">
+                            <FlaskConical size={16} aria-hidden /> Send test
                           </Link>
                         )}
-                        <Link href={href} className={NEXT_CLASS[r.stage]} style={{ display: "inline-flex", minHeight: 40, alignItems: "center" }}>
-                          {NEXT[r.stage]}
+                        <Link href={href} className={NEXT_CLASS[r.stage]} style={{ display: "inline-flex", minHeight: 40, alignItems: "center", gap: 8 }}>
+                          {(() => { const Icon = NEXT_ICON[r.stage]; return <Icon size={16} aria-hidden />; })()} {NEXT[r.stage]}
                         </Link>
                       </div>
                     </td>

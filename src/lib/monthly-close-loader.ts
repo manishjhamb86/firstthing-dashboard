@@ -147,20 +147,36 @@ export async function loadCloseRows(period: string, onlySocietyId?: string): Pro
 }
 
 /** Who the society's email can go to: current members of its register with an email address. */
+const AUTHORITY_LABEL: Record<string, string> = { office_bearer: "Office-bearer", committee: "Committee", manager: "Manager" };
+
+/**
+ * Who the month's email can go to: the society's member register, and its
+ * active portal accounts (2026-12-01, user-caught: a society with a portal
+ * login but no email on the register had nobody to send to). One entry per
+ * address, the register first.
+ */
 export async function closeRecipients(societyId: string) {
-  const members = await db.societyMember.findMany({
-    where: { societyId, endedOn: null, email: { not: null } },
-    orderBy: [{ primaryContact: "desc" }, { name: "asc" }],
-    select: { id: true, name: true, email: true, position: { select: { name: true } } },
-  });
+  const [members, accounts] = await Promise.all([
+    db.societyMember.findMany({
+      where: { societyId, endedOn: null, email: { not: null } },
+      orderBy: [{ primaryContact: "desc" }, { name: "asc" }],
+      select: { id: true, name: true, email: true, position: { select: { name: true } } },
+    }),
+    db.profile.findMany({
+      where: { societyId, isActive: true },
+      orderBy: [{ portalAuthority: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, email: true, portalAuthority: true },
+    }),
+  ]);
   const seen = new Set<string>();
-  return members
-    .filter((m) => m.email && m.email.trim())
-    .filter((m) => {
-      const k = m.email!.trim().toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .map((m) => ({ id: m.id, name: m.name, email: m.email!.trim(), role: m.position.name }));
+  const out: { id: string; name: string; email: string; role: string }[] = [];
+  const add = (id: string, name: string, email: string | null, role: string) => {
+    const e = email?.trim();
+    if (!e || seen.has(e.toLowerCase())) return;
+    seen.add(e.toLowerCase());
+    out.push({ id, name, email: e, role });
+  };
+  for (const m of members) add(m.id, m.name, m.email, m.position.name);
+  for (const a of accounts) add(a.id, a.name ?? a.email, a.email, `Portal account · ${AUTHORITY_LABEL[a.portalAuthority ?? ""] ?? "member"}`);
+  return out;
 }

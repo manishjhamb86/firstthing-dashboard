@@ -9,7 +9,7 @@ import { emailBlockedReason, sendEmail } from "@/lib/ses";
 import { runZohoSync, describeSync } from "@/lib/zoho-invoice-sync";
 import { requireBillingOps } from "../access";
 import { publishSavingsReport } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly/actions";
-import { loadCloseRows } from "@/lib/monthly-close-loader";
+import { closeRecipients, loadCloseRows } from "@/lib/monthly-close-loader";
 import { closeEmailValues } from "@/lib/monthly-close-email";
 import { buildSavingsReportPdf, savingsReportFileName } from "@/lib/savings-report-pdf";
 import {
@@ -110,15 +110,13 @@ export async function sendCloseEmail(input: { societyId: string; period: string;
     logger.warn("monthly_close.email_refused", { actorId: ops.actor.id, societyId: input.societyId, period: input.period, reason: "not_ready", report: row.report, bill: row.bill });
     return { error: "Both the savings report and the bill must be published before they can be emailed." };
   }
-  // Only addresses on the society's own member register — never a typed one.
-  const allowed = new Set(
-    (await db.societyMember.findMany({ where: { societyId: input.societyId, endedOn: null, email: { not: null } }, select: { email: true } }))
-      .map((m) => m.email!.trim().toLowerCase()),
-  );
+  // Only the society's own addresses — its member register and its active
+  // portal accounts — never a typed one.
+  const allowed = new Set((await closeRecipients(input.societyId)).map((r) => r.email.toLowerCase()));
   const strays = to.filter((e) => !allowed.has(e));
   if (strays.length) {
     logger.warn("monthly_close.email_refused", { actorId: ops.actor.id, societyId: input.societyId, reason: "not_a_member", strays: strays.length });
-    return { error: "Every recipient must be a current member of the society's register with that email." };
+    return { error: "Every recipient must be on the society's member register or one of its active portal accounts." };
   }
 
   const built = await buildCloseAttachments(row, input.societyId, input.period);

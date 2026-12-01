@@ -66,7 +66,7 @@ export function CloseEmailComposer({
           <h2 className="mb-1 text-[15px] font-bold">Send to</h2>
           {people.length === 0 ? (
             <p className="text-[13.5px] text-[var(--text-muted)]">
-              Nobody on {societyName}&apos;s member register has an email address. Add one to a member on the society page first.
+              {societyName} has no email address on its member register or its portal accounts. Add one to a member on the society page first.
             </p>
           ) : (
             people.map((p) => (
@@ -76,7 +76,7 @@ export function CloseEmailComposer({
               </label>
             ))
           )}
-          <p className="text-[12.5px] text-[var(--text-muted)]">From the society&apos;s member register.</p>
+          <p className="text-[12.5px] text-[var(--text-muted)]">From the society&apos;s member register and its portal accounts.</p>
         </section>
         {canSend && (
           <section id="test" className="card flex scroll-mt-24 flex-col gap-2 p-5">

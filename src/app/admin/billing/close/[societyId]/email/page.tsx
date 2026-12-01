@@ -71,7 +71,7 @@ export default async function CloseEmailPage({
         people={people}
         canSend={isOps(gate.actor)}
         emailBlocked={emailBlockedReason()}
-        from={process.env.SES_FROM_EMAIL ?? null}
+        from={process.env.SES_FROM_EMAIL ? `${process.env.SES_FROM_NAME || "FirsThing.earth"} <${process.env.SES_FROM_EMAIL}>` : null}
         backHref={back}
         testTo={gate.actor.email}
       />

@@ -720,6 +720,13 @@ textarea.field {
 /* .btn-tone-info — informational output: print, export, open a report. A
    deeper, greener blue than --accent, so it reads as a different KIND of
    action rather than a second primary competing for the same attention. */
+/* Monthly close rows (2026-12-01, designed): a row still needing someone is
+   tinted with the colour of the button that moves it on; done stays plain. */
+.tbl tbody tr.close-row-report > td { background: color-mix(in srgb, var(--warn-bg) 65%, var(--surface)); }
+.tbl tbody tr.close-row-bill > td { background: color-mix(in srgb, var(--accent-subtle) 65%, var(--surface)); }
+.tbl tbody tr.close-row-email > td { background: color-mix(in srgb, var(--ok-bg) 55%, var(--surface)); }
+.tbl tbody tr.close-row-done > td { background: var(--surface); }
+
 /* Rehearse (2026-12-01, the button colour system): the light version of a
    send — same green family, nothing reaches anyone. */
 .btn-tone-ok-soft {

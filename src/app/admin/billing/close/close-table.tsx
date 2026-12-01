@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, FileCheck, FlaskConical, Receipt, Search, Send } from "lucide-react";
+import { Check, Eye, FileCheck, FlaskConical, Receipt, Search, Send } from "lucide-react";
 import type { BillState, CloseStage, ReportState } from "@/lib/monthly-close";
 import { BillChip, EmailChip, ReportChip } from "./close-ui";
 
@@ -21,13 +21,21 @@ type Row = {
   stage: CloseStage;
 };
 
-const FILTERS: { id: "all" | CloseStage; label: string }[] = [
+type Filter = "todo" | "all" | CloseStage;
+
+// The list opens on what is still to do; "All" brings the finished months
+// back (2026-12-01, user-asked). Each step's chip carries the dot its rows
+// are tinted with, so the chips are the key.
+const FILTERS: { id: Filter; label: string; dot?: string }[] = [
+  { id: "todo", label: "To do" },
   { id: "all", label: "All" },
-  { id: "report", label: "Report to publish" },
-  { id: "bill", label: "Bill to process" },
-  { id: "email", label: "Ready to email" },
+  { id: "report", label: "Report to publish", dot: "var(--warn-fg)" },
+  { id: "bill", label: "Bill to process", dot: "var(--accent)" },
+  { id: "email", label: "Ready to email", dot: "var(--ok-fg)" },
   { id: "done", label: "Done" },
 ];
+
+const inFilter = (f: Filter, stage: CloseStage) => (f === "all" ? true : f === "todo" ? stage !== "done" : stage === f);
 
 const NEXT: Record<CloseStage, string> = {
   report: "Review report",
@@ -55,18 +63,18 @@ const NEXT_ICON: Record<CloseStage, typeof Send> = {
 
 /** The societies for the month — filter by next step, search by name, open one. */
 export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
-  const [filter, setFilter] = useState<"all" | CloseStage>("all");
+  const [filter, setFilter] = useState<Filter>("todo");
   const [q, setQ] = useState("");
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matching = rows.filter((r) => words.every((w) => `${r.name} ${r.location}`.toLowerCase().includes(w)));
-  const shown = matching.filter((r) => filter === "all" || r.stage === filter);
+  const shown = matching.filter((r) => inFilter(filter, r.stage));
 
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-4">
         <div role="group" aria-label="Filter by next step" className="flex flex-wrap gap-2">
           {FILTERS.map((f) => {
-            const n = f.id === "all" ? matching.length : matching.filter((r) => r.stage === f.id).length;
+            const n = matching.filter((r) => inFilter(f.id, r.stage)).length;
             const on = filter === f.id;
             return (
               <button
@@ -74,9 +82,11 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
                 type="button"
                 onClick={() => setFilter(f.id)}
                 aria-pressed={on}
-                className="min-h-[40px] rounded-full px-3.5 text-[13px] font-semibold"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold"
                 style={on ? { background: "var(--text)", color: "var(--surface)", border: "1px solid var(--text)" } : { background: "var(--surface)", color: "var(--text-muted)", border: "1px solid var(--field-border)" }}
               >
+                {f.dot && <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: f.dot }} />}
+                {f.id === "done" && <Check size={14} aria-hidden style={{ color: on ? "var(--surface)" : "var(--ok-fg)" }} />}
                 {f.label} <span className="num opacity-75">{n}</span>
               </button>
             );
@@ -90,7 +100,9 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
       </div>
 
       {shown.length === 0 ? (
-        <p className="p-6 text-[var(--text-muted)]">Nothing here{q ? ` matches "${q}"` : ""}.</p>
+        <p className="p-6 text-[var(--text-muted)]">
+          {q ? `Nothing matches "${q}".` : filter === "todo" ? "Every society's month is done. Choose All to see them." : "Nothing here."}
+        </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="tbl" style={{ minWidth: 820 }}>
@@ -107,12 +119,19 @@ export function CloseTable({ period, rows }: { period: string; rows: Row[] }) {
               {shown.map((r) => {
                 const href = `/admin/billing/close/${r.societyId}?period=${period}`;
                 return (
-                  <tr key={r.societyId}>
+                  // A row still needing someone is tinted with its next button's
+                  // colour; a finished one goes plain and quiet (2026-12-01, designed).
+                  <tr key={r.societyId} className={`close-row close-row-${r.stage}`}>
                     <td>
-                      <Link href={href} className="font-semibold" style={{ color: "var(--text)" }}>
-                        {r.name}
-                      </Link>
-                      <div className="text-[12px] text-[var(--text-muted)]">{r.location}</div>
+                      <div className="flex items-center gap-2.5">
+                        {r.stage === "done" && <Check size={18} strokeWidth={2.5} role="img" aria-label="Done" style={{ color: "var(--ok-fg)", flex: "none" }} />}
+                        <div>
+                          <Link href={href} className="font-semibold" style={{ color: r.stage === "done" ? "var(--text-muted)" : "var(--text)" }}>
+                            {r.name}
+                          </Link>
+                          <div className="text-[12px] text-[var(--text-muted)]">{r.location}</div>
+                        </div>
+                      </div>
                     </td>
                     <td><ReportChip state={r.report} published={r.reportsPublished} total={r.reportsTotal} /></td>
                     <td>

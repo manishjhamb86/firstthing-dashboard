@@ -1,0 +1,375 @@
+// The calculation trace above a monthly savings report (2026-12-02,
+// user-asked): every number the report states, in the order it was arrived at,
+// with the arithmetic that links one to the next — so a wrong figure can be
+// found by reading down the page instead of by re-deriving it.
+//
+// Pure on purpose. The page gathers plain inputs; this module does the
+// arithmetic with the SAME functions the report and the bill use
+// (`savingsBaselineAt`, `excludedKwhAt`, `comparableBaseline`, …) and prints
+// strings, so the trace cannot drift into a second, disagreeing calculation.
+// Where it recomputes something the report already states, it says so as a
+// CHECK and flags a disagreement rather than hiding it (INV-02).
+
+import {
+  SAVINGS_BAND_META,
+  comparableBaseline,
+  excludedKwhAt,
+  hasExclusion,
+  keptKwhAt,
+  removedKwhAt,
+  savingsBand,
+  type Exclusion,
+} from "./circuit-load";
+import { SAVINGS_AGAINST_META, type SavingsAgainst } from "./savings-baseline";
+
+export type TraceRow = {
+  label: string;
+  value: string;
+  /** Where the number comes from, or what it means. */
+  note?: string;
+  /** The row's figure is the answer of its step. */
+  key?: boolean;
+};
+
+export type TraceStep = {
+  id: string;
+  title: string;
+  /** One line saying what this step settles. */
+  summary: string;
+  rows: TraceRow[];
+  /** The arithmetic of the step with its real numbers substituted. */
+  formula?: string;
+};
+
+export type TraceCheck = {
+  label: string;
+  ok: boolean;
+  /** What agrees, or exactly how it disagrees. */
+  detail: string;
+};
+
+export type SavingsTrace = {
+  basis: SavingsAgainst;
+  steps: TraceStep[];
+  checks: TraceCheck[];
+};
+
+export type TraceInput = {
+  period: string;
+  basis: SavingsAgainst;
+  /** Stored, as commissioned. */
+  benchmarkKwh: number | null;
+  theoreticalKwh: number | null;
+  demos: { sequence: number; lights: number; preAverage: number | null; postAverage: number | null; savingsPct: number | null; rejected: boolean }[];
+  inventory: { name: string; count: number; wattage: number; hoursPerDay: number; excluded: boolean }[];
+  rescales: { effectiveDate: Date; previousLightCount: number; newLightCount: number; previousBaseline: number; rescaledBaseline: number }[];
+  commissionedLights: number;
+  lightsAtMonthEnd: number;
+  /** The baseline in force on a day, under the circuit's own basis — `savingsBaselineAt` bound to the circuit. */
+  baselineAt: (d: Date) => number | null;
+  exclusion: Exclusion;
+  days: { date: string; kWh: number; excluded: boolean; excludedReason: string | null }[];
+  contractedBenchmarkPct: number | null;
+  reportedSavingsPct: number | null;
+  reportedAverageKwh: number | null;
+  /** The report's own rupee figure (full-installation estimate at the benchmark %). */
+  estimate: {
+    baselineKwhPerDayUsed: number;
+    demoLightCount: number;
+    totalLightCount: number;
+    daysInMonth: number;
+    unitElectricityRate: number;
+    baselineKwh: number;
+    savedKwh: number;
+    savedValue: number;
+  } | null;
+  /** The released calculation's fee line for this circuit and month, when there is one. */
+  releasedLine: {
+    baselineKwhPerDay: number;
+    savingsAgainst: SavingsAgainst;
+    measuredSavingsPct: number;
+    benchmarkSavingsPct: number;
+    savedKwh: number;
+    savedValue: number;
+    amount: number;
+    coverageDays: number;
+  } | null;
+};
+
+const f2 = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? "—" : n.toFixed(2));
+const f1 = (n: number) => n.toFixed(1);
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const num = (n: number) => n.toLocaleString("en-IN");
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+export function buildSavingsTrace(i: TraceInput): SavingsTrace {
+  const steps: TraceStep[] = [];
+  const checks: TraceCheck[] = [];
+  const meta = SAVINGS_AGAINST_META[i.basis];
+  const monthEnd = lastDayOf(i.period);
+  const counted = i.days.filter((d) => !d.excluded);
+  const excluded = i.days.filter((d) => d.excluded);
+
+  // ── 1. The two stored figures, and which one this circuit uses ───────────
+  const inventoryKwh = i.inventory.reduce((s, l) => s + (l.count * l.wattage * l.hoursPerDay) / 1000, 0);
+  steps.push({
+    id: "basis",
+    title: "1 · What savings are measured against",
+    summary: `This circuit is set to ${meta.label.toLowerCase()}. Both figures are stored on the circuit; only the chosen one is used below.`,
+    rows: [
+      {
+        label: `Benchmark consumption${i.basis === "benchmark" ? " — USED" : ""}`,
+        value: `${f2(i.benchmarkKwh)} kWh/day`,
+        note: i.benchmarkKwh === null ? "no demo accepted yet" : "what the demo measured before the lights were replaced",
+        key: i.basis === "benchmark",
+      },
+      {
+        label: `Theoretical consumption${i.basis === "theoretical" ? " — USED" : ""}`,
+        value: `${f2(i.theoreticalKwh)} kWh/day`,
+        note: i.theoreticalKwh === null ? "not recorded" : "the rated draw of the same lights: Σ count × watts × hours ÷ 1000",
+        key: i.basis === "theoretical",
+      },
+    ],
+  });
+
+  // ── 2. Where the used figure comes from ─────────────────────────────────
+  const originRows: TraceRow[] = [];
+  let originFormula: string | undefined;
+  if (i.basis === "benchmark") {
+    for (const d of i.demos) {
+      originRows.push({
+        label: `Demo ${d.sequence}${d.rejected ? " (rejected — not counted)" : ""}`,
+        value: d.preAverage === null ? "—" : `${f2(d.preAverage)} kWh/day`,
+        note: `${num(d.lights)} lights${d.postAverage !== null ? ` · after the replacement ${f2(d.postAverage)} kWh/day` : ""}${d.savingsPct !== null ? ` · saved ${f1(d.savingsPct)}%` : ""}`,
+      });
+    }
+    originFormula = `Benchmark consumption = the accepted demos' pre-installation average = ${f2(i.benchmarkKwh)} kWh/day`;
+  } else {
+    for (const l of i.inventory) {
+      originRows.push({
+        label: `${l.name}${l.excluded ? " (kept, not replaced)" : ""}`,
+        value: `${f2((l.count * l.wattage * l.hoursPerDay) / 1000)} kWh/day`,
+        note: `${num(l.count)} × ${l.wattage} W × ${l.hoursPerDay} h ÷ 1000`,
+      });
+    }
+    originRows.push({ label: "Load inventory total", value: `${f2(inventoryKwh)} kWh/day`, note: "what the lines above add up to now" });
+    originFormula = `Theoretical consumption = ${f2(i.theoreticalKwh)} kWh/day (stored when the demo was accepted)`;
+  }
+  const live = i.rescales;
+  const b0 = i.baselineAt(monthEnd);
+  if (live.length > 0) {
+    for (const r of live) {
+      originRows.push({
+        label: `Light-count change · ${iso(r.effectiveDate)}`,
+        value: `${num(r.previousLightCount)} → ${num(r.newLightCount)} lights`,
+        note: i.basis === "benchmark" ? `baseline ${f2(r.previousBaseline)} → ${f2(r.rescaledBaseline)} kWh/day` : "the theoretical figure is rescaled by the same ratio",
+      });
+    }
+  }
+  originRows.push({
+    label: `${meta.figureLabel} at the end of ${i.period}`,
+    value: `${f2(b0)} kWh/day`,
+    note:
+      live.length === 0
+        ? `no light-count change, so this is the commissioned figure (${num(i.commissionedLights)} lights)`
+        : `${num(i.commissionedLights)} lights as commissioned, ${num(i.lightsAtMonthEnd)} lights at month end`,
+    key: true,
+  });
+  steps.push({
+    id: "baseline",
+    title: `2 · The ${meta.noun} in force`,
+    summary: meta.describe,
+    rows: originRows,
+    formula: originFormula,
+  });
+
+  // ── 3. What stayed on the circuit unreplaced ────────────────────────────
+  if (b0 !== null && hasExclusion(i.exclusion)) {
+    const kept = keptKwhAt(b0, i.exclusion);
+    const removed = removedKwhAt(b0, i.exclusion);
+    steps.push({
+      id: "exclusion",
+      title: "3 · Fixtures left out of the saving",
+      summary: "Lights kept on the circuit draw the same before and after, so they come off both sides; lights taken off come off the before side only.",
+      rows: [
+        ...i.exclusion.keptLike.map((k) => ({ label: `Kept: ${k.name}`, value: `${num(k.count)} lights`, note: "the same item as the replaced lights — a share of what the meter measured" })),
+        ...i.exclusion.keptOther.map((k) => ({ label: `Kept: ${k.name}`, value: `${f2(k.kWhPerDay)} kWh/day`, note: `${num(k.count)} lights at their rated draw` })),
+        { label: "Kept on the circuit", value: `${f2(kept)} kWh/day`, note: "off the before AND the after figure" },
+        { label: "Taken off the circuit", value: `${f2(removed)} kWh/day`, note: "off the before figure only" },
+        { label: "Baseline of the replaced lights", value: `${f2(b0 - kept - removed)} kWh/day`, note: `${f2(b0)} − ${f2(kept)} − ${f2(removed)}`, key: true },
+      ],
+    });
+  }
+
+  // ── 4. The month's readings ──────────────────────────────────────────────
+  const sum = counted.reduce((s, d) => s + d.kWh, 0);
+  const avg = counted.length > 0 ? sum / counted.length : null;
+  steps.push({
+    id: "readings",
+    title: `${hasExclusion(i.exclusion) ? "4" : "3"} · The month's readings`,
+    summary: "Every recorded day is listed in the report below; excluded days are shown there and are not in the average.",
+    rows: [
+      { label: "Days recorded", value: num(i.days.length) },
+      { label: "Days counted", value: num(counted.length), note: "excluded and automatically-excluded days are held out" },
+      ...(excluded.length > 0
+        ? [{ label: "Days excluded", value: num(excluded.length), note: summariseReasons(excluded) }]
+        : [{ label: "Days excluded", value: "0" }]),
+      { label: "Total on counted days", value: `${f2(sum)} kWh` },
+      { label: "Average consumption", value: avg === null ? "—" : `${f2(avg)} kWh/day`, note: `${f2(sum)} ÷ ${num(counted.length)} days`, key: true },
+    ],
+  });
+
+  // ── 5. The saving ────────────────────────────────────────────────────────
+  let savedSum = 0;
+  let replacedSum = 0;
+  const distinct = new Set<number>();
+  for (const d of counted) {
+    const b = i.baselineAt(new Date(d.date));
+    if (b === null) continue;
+    distinct.add(Math.round(b * 1e6));
+    const replaced = b - excludedKwhAt(b, i.exclusion);
+    if (replaced <= 0) continue;
+    savedSum += comparableBaseline(b, i.exclusion) - d.kWh;
+    replacedSum += replaced;
+  }
+  const recomputed = replacedSum > 0 ? (savedSum / replacedSum) * 100 : null;
+  const single = distinct.size <= 1 && b0 !== null && avg !== null;
+  const nStep = hasExclusion(i.exclusion) ? 5 : 4;
+  steps.push({
+    id: "saving",
+    title: `${nStep} · The verified saving`,
+    summary: "(what the lights would have drawn − what they drew) ÷ what they would have drawn.",
+    rows: [
+      ...(distinct.size > 1
+        ? [{ label: "Baseline changed during the month", value: `${distinct.size} figures`, note: "a light-count change landed mid-month — each day uses the baseline in force that day, then the days are summed" }]
+        : []),
+      { label: "Before (comparable baseline)", value: single ? `${f2(comparableBaseline(b0!, i.exclusion))} kWh/day` : "per day", note: "baseline less any fixtures taken off the circuit" },
+      { label: "After (average consumption)", value: `${f2(avg)} kWh/day` },
+      { label: "Saved per day", value: single ? `${f2(comparableBaseline(b0!, i.exclusion) - avg!)} kWh/day` : `${f2(counted.length > 0 ? savedSum / counted.length : null)} kWh/day`, note: "average over counted days" },
+      { label: "Verified savings", value: recomputed === null ? "—" : `${f1(recomputed)}%`, note: recomputed === null ? undefined : SAVINGS_BAND_META[savingsBand(recomputed)].label, key: true },
+    ],
+    formula: single
+      ? `(${f2(comparableBaseline(b0!, i.exclusion))} − ${f2(avg)}) ÷ ${f2(b0! - excludedKwhAt(b0!, i.exclusion))} × 100 = ${recomputed === null ? "—" : f1(recomputed)}%`
+      : `Σ(before − day) ÷ Σ(replaced baseline) × 100 = ${f2(savedSum)} ÷ ${f2(replacedSum)} × 100 = ${recomputed === null ? "—" : f1(recomputed)}%`,
+  });
+
+  // ── 6. Against the contract ──────────────────────────────────────────────
+  if (i.contractedBenchmarkPct !== null) {
+    const dev = recomputed === null ? null : recomputed - i.contractedBenchmarkPct;
+    steps.push({
+      id: "contract",
+      title: `${nStep + 1} · Against the contracted benchmark`,
+      summary: "The agreed saving the fee is priced on. Saving more than it is never a breach.",
+      rows: [
+        { label: "Contracted benchmark", value: `${f2(i.contractedBenchmarkPct)}%`, note: "the agreed percentage — not the same thing as the benchmark consumption in step 1" },
+        { label: "Verified savings", value: recomputed === null ? "—" : `${f2(recomputed)}%` },
+        { label: "Difference", value: dev === null ? "—" : `${dev >= 0 ? "+" : ""}${f2(dev)} points`, key: true },
+      ],
+    });
+  }
+
+  // ── 7. The rupee figures ─────────────────────────────────────────────────
+  const money: TraceRow[] = [];
+  let moneyFormula: string | undefined;
+  if (i.estimate) {
+    const e = i.estimate;
+    const perLight = e.demoLightCount > 0 ? e.baselineKwhPerDayUsed / e.demoLightCount : 0;
+    money.push(
+      { label: `${meta.figureLabel}, per demo lights`, value: `${f2(e.baselineKwhPerDayUsed)} kWh/day`, note: `${num(e.demoLightCount)} lights` },
+      { label: "Per light", value: `${perLight.toFixed(4)} kWh/day`, note: `${f2(e.baselineKwhPerDayUsed)} ÷ ${num(e.demoLightCount)}` },
+      { label: "Whole installation, this month", value: `${f2(e.baselineKwh)} kWh`, note: `${perLight.toFixed(4)} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} days` },
+      { label: "Saved at the contracted benchmark", value: `${f2(e.savedKwh)} kWh`, note: `${f2(e.baselineKwh)} × ${f2(i.contractedBenchmarkPct)}%` },
+      { label: "Unit rate", value: `₹${f2(e.unitElectricityRate)} / kWh` },
+      { label: "Saved this month (as reported)", value: inr(e.savedValue), note: `${f2(e.savedKwh)} × ₹${f2(e.unitElectricityRate)}`, key: true },
+    );
+    moneyFormula = `${num(e.totalLightCount)} lights × ${perLight.toFixed(4)} × ${e.daysInMonth} d × ${f2(i.contractedBenchmarkPct)}% × ₹${f2(e.unitElectricityRate)} = ${inr(e.savedValue)}`;
+  }
+  if (i.releasedLine) {
+    const r = i.releasedLine;
+    money.push(
+      { label: "Released bill · FirsThing's fee", value: inr(r.amount), note: "the invoiced figure — read from the released calculation, never computed here", key: !i.estimate },
+      ...(i.estimate ? [{ label: "Kept by the society", value: inr(i.estimate.savedValue - r.amount), note: `${inr(i.estimate.savedValue)} − ${inr(r.amount)}` }] : []),
+    );
+  }
+  if (money.length > 0) {
+    steps.push({
+      id: "money",
+      title: `${nStep + (i.contractedBenchmarkPct !== null ? 2 : 1)} · The rupee figures`,
+      summary: i.releasedLine ? "The saved value is the report's own estimate; the fee is the released bill." : "Not billed yet — the fee is added once this month's bill is released.",
+      rows: money,
+      formula: moneyFormula,
+    });
+  }
+
+  // ── Checks ───────────────────────────────────────────────────────────────
+  if (recomputed !== null && i.reportedSavingsPct !== null) {
+    const d = Math.abs(recomputed - i.reportedSavingsPct);
+    checks.push({
+      label: "Verified savings: trace vs report",
+      ok: d < 0.005,
+      detail: d < 0.005 ? `both ${f2(i.reportedSavingsPct)}%` : `trace ${f2(recomputed)}% but the report shows ${f2(i.reportedSavingsPct)}%`,
+    });
+  }
+  if (avg !== null && i.reportedAverageKwh !== null) {
+    const d = Math.abs(avg - i.reportedAverageKwh);
+    checks.push({
+      label: "Average consumption: trace vs report",
+      ok: d < 0.005,
+      detail: d < 0.005 ? `both ${f2(avg)} kWh/day` : `trace ${f2(avg)} but the report shows ${f2(i.reportedAverageKwh)}`,
+    });
+  }
+  if (i.theoreticalKwh !== null && i.inventory.length > 0) {
+    const rel = Math.abs(i.theoreticalKwh - inventoryKwh) / Math.max(i.theoreticalKwh, 1e-9);
+    const rescaled = i.rescales.length > 0;
+    checks.push({
+      label: "Stored theoretical consumption vs the load inventory",
+      ok: rel < 0.005 || rescaled,
+      detail:
+        rel < 0.005
+          ? `both ${f2(inventoryKwh)} kWh/day`
+          : rescaled
+            ? `differ (${f2(i.theoreticalKwh)} vs ${f2(inventoryKwh)}) — expected after a light-count change, the stored figure stays as commissioned`
+            : `stored ${f2(i.theoreticalKwh)} kWh/day but the inventory adds up to ${f2(inventoryKwh)} — the figure was not refreshed`,
+    });
+  }
+  if (i.releasedLine) {
+    const r = i.releasedLine;
+    const bd = b0 === null ? null : Math.abs(r.baselineKwhPerDay - b0);
+    checks.push({
+      label: "Baseline: released bill vs this report",
+      ok: r.savingsAgainst === i.basis && (bd === null || bd < 0.005),
+      detail:
+        r.savingsAgainst !== i.basis
+          ? `billed against ${SAVINGS_AGAINST_META[r.savingsAgainst].noun} (${f2(r.baselineKwhPerDay)} kWh/day); the circuit is now set to ${meta.noun}`
+          : bd === null || bd < 0.005
+            ? `both ${f2(r.baselineKwhPerDay)} kWh/day, ${SAVINGS_AGAINST_META[r.savingsAgainst].noun}`
+            : `billed on ${f2(r.baselineKwhPerDay)} kWh/day, report uses ${f2(b0)} kWh/day`,
+    });
+    if (recomputed !== null) {
+      const d = Math.abs(r.measuredSavingsPct - recomputed);
+      checks.push({
+        label: "Savings %: released bill vs this report",
+        ok: d < 0.5,
+        detail:
+          d < 0.5
+            ? `bill ${f2(r.measuredSavingsPct)}% · report ${f2(recomputed)}%`
+            : `bill ${f2(r.measuredSavingsPct)}% over ${num(r.coverageDays)} days, report ${f2(recomputed)}% over ${num(counted.length)} days — a different day set, baseline or exclusion`,
+      });
+    }
+  }
+  return { basis: i.basis, steps, checks };
+}
+
+function lastDayOf(period: string): Date {
+  const [y, m] = period.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0));
+}
+
+function summariseReasons(days: { excludedReason: string | null }[]): string {
+  const m = new Map<string, number>();
+  for (const d of days) {
+    const k = d.excludedReason?.trim() || "no reason recorded";
+    m.set(k, (m.get(k) ?? 0) + 1);
+  }
+  return [...m.entries()].map(([k, n]) => `${n} × ${k}`).join("; ");
+}

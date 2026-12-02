@@ -2,7 +2,8 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { demoLightsInstalled, totalLights } from "@/lib/light-population";
 import { EXCLUSION_DEVICE_SELECT, exclusionFromDevices, savingsBand, savingsPct, theoreticalDailyKwh, type Exclusion, type SavingsBand } from "@/lib/circuit-load";
-import { effectiveBaselineAt, lastVerifiedAt, type RescaleEvent } from "@/lib/benchmark-rescale";
+import { lastVerifiedAt, type RescaleEvent } from "@/lib/benchmark-rescale";
+import { savingsBaselineAt, type SavingsAgainst } from "@/lib/savings-baseline";
 import { evaluateMeterHealth, outageMessage, outageMinutes, type MeterState } from "@/lib/meter-health";
 import { freshnessLabel, isStale } from "@/lib/meter-live";
 import { circuitLabelOf, circuitName } from "@/lib/circuit-label";
@@ -359,8 +360,10 @@ export type MeterDemoContext = {
   representedLightCount: number | null;
   /** kWh/day before installation, as commissioned — never mutated (ADR-005). */
   preInstallBaseline: number | null;
-  /** The baseline actually in force today, after any rescale (INV-07 replay). */
+  /** The figure savings are measured against today — the baseline after any rescale (INV-07 replay), or the lights' theoretical draw. */
   currentBaseline: number | null;
+  /** Which of the two `currentBaseline` is. */
+  savingsAgainst: SavingsAgainst;
   benchmarkSavingsPct: number | null;
   installedAt: string | null;
   lastVerifiedAt: string | null;
@@ -374,6 +377,7 @@ const EMPTY_DEMO_CONTEXT: MeterDemoContext = {
   representedLightCount: null,
   preInstallBaseline: null,
   currentBaseline: null,
+  savingsAgainst: "benchmark",
   benchmarkSavingsPct: null,
   installedAt: null,
   lastVerifiedAt: null,
@@ -500,6 +504,8 @@ export async function meterDemoContext(meterId: string, societyId?: string): Pro
           meteredLightCount: true,
           representedLightCount: true,
           preInstallBaseline: true,
+          savingsAgainst: true,
+          theoreticalBaseline: true,
           benchmarkSavingsPct: true,
           rescaleEvents: true,
           devices: { select: EXCLUSION_DEVICE_SELECT },
@@ -532,7 +538,7 @@ export async function meterDemoContext(meterId: string, societyId?: string): Pro
       .map((d) => d.lightReplacementDate!)
       .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
   const events = c.rescaleEvents as RescaleEvent[];
-  const currentBaseline = effectiveBaselineAt(c.preInstallBaseline, events, now);
+  const currentBaseline = savingsBaselineAt({ ...c, rescaleEvents: events }, now);
   const hourly = await meterHourly(meterId, 35, societyId);
 
   return {
@@ -542,6 +548,7 @@ export async function meterDemoContext(meterId: string, societyId?: string): Pro
     representedLightCount: totalLights(c.representedLightCount, demoLightsInstalled({ meteredLightCount: c.meteredLightCount, demos: c.demos, devices: c.devices })),
     preInstallBaseline: c.preInstallBaseline,
     currentBaseline,
+    savingsAgainst: c.savingsAgainst,
     benchmarkSavingsPct: c.benchmarkSavingsPct,
     installedAt: replaced?.toISOString().slice(0, 10) ?? null,
     lastVerifiedAt: lastVerifiedAt(events, replaced, now)?.toISOString().slice(0, 10) ?? null,

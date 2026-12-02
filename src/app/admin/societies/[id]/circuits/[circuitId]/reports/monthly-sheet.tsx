@@ -5,6 +5,7 @@ import { SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
 import { StatusChip } from "@/components/ui";
 import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
 import type { SavingsReportSnapshot } from "./report-data";
+import { SAVINGS_AGAINST_META } from "@/lib/savings-baseline";
 
 function inr(n: number): string {
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -18,6 +19,7 @@ function inr(n: number): string {
  * afterwards (ADR-005).
  */
 export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
+  const against = SAVINGS_AGAINST_META[s.savingsAgainst ?? "benchmark"];
   const excludedCount = s.days.filter((d) => d.excluded).length;
   const countedCount = s.days.length - excludedCount;
   const monthTitle = monthLabel(s.month);
@@ -97,7 +99,7 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
         </strong>{" "}
         kWh/day against the{" "}
         <strong className="num text-[var(--text)]">{s.baselineKwhPerDay?.toFixed(2) ?? "—"}</strong>{" "}
-        kWh/day pre-installation baseline, over{" "}
+        kWh/day {against.noun}, over{" "}
         <strong className="text-[var(--text)]">
           {countedCount} counted day{countedCount === 1 ? "" : "s"}
         </strong>
@@ -134,7 +136,7 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
     {/* The facts that were run together in one sentence under the title. */}
     <section className="report-facts">
       <div>
-        <p className="lbl">Baseline in force</p>
+        <p className="lbl">{against.figureLabel}</p>
         <p className="mt-1.5">
           <span className="num text-[17px] font-bold">
             {s.baselineKwhPerDay?.toFixed(2) ?? "—"}
@@ -218,7 +220,7 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
 
     <footer className="report-footer">
       <span>
-        FirsThing · every figure traces to stored daily readings and the baseline in force on
+        FirsThing · every figure traces to stored daily readings and the {against.noun} in force on
         each day.
       </span>
       {/* Only on paper: a printed page has left the screen that knew

@@ -7,7 +7,8 @@ import { formatDate } from "@/lib/format-date";
 import type { Prisma, ServiceLine } from "@prisma/client";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { effectiveBaselineAt, effectiveLightCountAt } from "@/lib/benchmark-rescale";
+import { effectiveLightCountAt } from "@/lib/benchmark-rescale";
+import { savingsBaselineAt } from "@/lib/savings-baseline";
 import { COVERAGE_FLOOR_DAYS } from "@/lib/reading-coverage";
 import { daysInPeriod } from "@/lib/reading-normalize";
 import {
@@ -178,6 +179,8 @@ export async function runCalculation(input: {
       demos: DEMO_LIGHTS_SELECT.demos,
     },
   });
+  // What each circuit was billed against — written onto its fee line.
+  const circuitAgainst = new Map(circuits.map((c) => [c.id, c.savingsAgainst]));
   const partByPipeline = new Map(parts.map((p) => [p.contract.pipelineId, p]));
   // `siteSurveyId` is nullable in the schema; a circuit with no survey has no
   // deal to bill under, and billing it under a sibling's terms would be worse
@@ -289,7 +292,9 @@ export async function runCalculation(input: {
       previousBaseline: e.previousBaseline,
       rescaledBaseline: e.rescaledBaseline,
     }));
-    const baseline = effectiveBaselineAt(circuit.preInstallBaseline, rescaleEvents, to);
+    // The "before" figure is the one this circuit is calculated against —
+    // the demo's baseline or the lights' theoretical draw (savings-baseline.ts).
+    const baseline = savingsBaselineAt({ ...circuit, rescaleEvents }, to);
     const meteredLightCount = effectiveLightCountAt(circuit.meteredLightCount, rescaleEvents, to);
 
     if (baseline == null || circuit.benchmarkSavingsPct == null) {
@@ -343,7 +348,13 @@ export async function runCalculation(input: {
         readingIds: readings.map((r) => r.id),
         rawFileIds: [...new Set(readings.map((r) => r.rawFileId).filter(Boolean))],
         baselineUsed: baseline,
-        baselineSource: rescaleEvents.length > 0 ? "rescale_event_replay" : "commissioned",
+        savingsAgainst: circuit.savingsAgainst,
+        baselineSource:
+          circuit.savingsAgainst === "theoretical"
+            ? "theoretical_consumption"
+            : rescaleEvents.length > 0
+              ? "rescale_event_replay"
+              : "commissioned",
         rescaleEventCount: rescaleEvents.length,
         meteredLightCountUsed: meteredLightCount,
         benchmarkSavingsPct: circuit.benchmarkSavingsPct,
@@ -502,6 +513,7 @@ export async function runCalculation(input: {
           representedLightCount: source.terms.representedLightCount,
           extrapolatedConsumption: line.extrapolatedConsumptionKwh,
           baselineKwhPerDay: source.terms.baselineKwhPerDay,
+          savingsAgainst: circuitAgainst.get(line.circuitId) ?? "benchmark",
           benchmarkSavingsPct: line.benchmarkSavingsPct,
           measuredSavingsPct: line.measuredSavingsPct,
           deviationPct: line.deviationPct,

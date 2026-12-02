@@ -6,7 +6,8 @@ import { monthShort } from "@/lib/format-date";
 import { notFound, redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { db } from "@/lib/db";
-import { buildMonthlySnapshot, loadCircuitReport, monthsWithData } from "../report-data";
+import { buildMonthlySnapshot, buildMonthlyTrace, loadCircuitReport, monthsWithData } from "../report-data";
+import { CalculationTrace } from "../calculation-trace";
 import { MonthlySavingsSheet } from "../monthly-sheet";
 import { PublishReportButton } from "./publish-button";
 import { PrintButton } from "../report-shared";
@@ -107,6 +108,7 @@ export default async function MonthlyReportPage({
       : months[months.length - 1];
 
   const snapshot = await buildMonthlySnapshot(report, month);
+  const trace = await buildMonthlyTrace(report, month, snapshot);
   const published = await db.publishedSavingsReport.findFirst({
     where: { circuitId, period: month, voidedAt: null },
     orderBy: { version: "desc" },
@@ -153,6 +155,9 @@ export default async function MonthlyReportPage({
         />
         <PrintButton />
       </div>
+
+      {/* How each figure below was arrived at — for the team, not printed. */}
+      <CalculationTrace trace={trace} />
 
       <MonthlySavingsSheet s={snapshot} />
     </div>

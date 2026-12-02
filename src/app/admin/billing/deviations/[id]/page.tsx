@@ -1,4 +1,5 @@
 import { benchmarkCeiling, EXCLUSION_DEVICE_SELECT, excludedKwhAt, exclusionFromDevices } from "@/lib/circuit-load";
+import { SAVINGS_BASELINE_SELECT, savingsBaselineAt } from "@/lib/savings-baseline";
 import Link from "next/link";
 import { formatDate } from "@/lib/format-date";
 import { notFound, redirect } from "next/navigation";
@@ -6,7 +7,6 @@ import { db } from "@/lib/db";
 import { Card, CardTitle, PageHeader, PageRibbon, Stat, StatRow, StatusChip } from "@/components/ui";
 import { DeviationChart, type ChartDay } from "@/components/deviation-chart";
 import { STATE_LABEL, billingConsequence, rootCauseMeta } from "@/lib/deviation-review";
-import { effectiveBaselineAt } from "@/lib/benchmark-rescale";
 import { requireBillingOps } from "../../access";
 import { DecisionPanel } from "./decision-panel";
 
@@ -39,7 +39,7 @@ export default async function DeviationPage({ params }: { params: Promise<{ id: 
               societyId: true,
               lightType: true, name: true,
               location: true,
-              preInstallBaseline: true,
+              ...SAVINGS_BASELINE_SELECT,
               rescaleEvents: { orderBy: { effectiveDate: "asc" } },
               devices: { select: EXCLUSION_DEVICE_SELECT },
               // The circuit's own deal's terms (CON-24 as amended): with a
@@ -106,8 +106,7 @@ export default async function DeviationPage({ params }: { params: Promise<{ id: 
   // mid-month is one of the things that can explain a deviation, so it is
   // shown rather than silently folded in.
   const baseline =
-    effectiveBaselineAt(line.circuit.preInstallBaseline, line.circuit.rescaleEvents, to) ??
-    line.baselineKwhPerDay;
+    savingsBaselineAt(line.circuit, to) ?? line.baselineKwhPerDay;
   // What stayed on the circuit unreplaced comes off both sides (2026-09-26).
   const exclusion = exclusionFromDevices(line.circuit.devices, "monitoring");
   const benchmarkKwh = benchmarkCeiling(baseline, line.benchmarkSavingsPct, exclusion);
@@ -239,7 +238,7 @@ export default async function DeviationPage({ params }: { params: Promise<{ id: 
               </dd>
             </div>
             <div>
-              <dt className="lbl">Baseline in force</dt>
+              <dt className="lbl">{line.circuit.savingsAgainst === "theoretical" ? "Theoretical consumption in force" : "Baseline in force"}</dt>
               <dd className="num">{baseline.toFixed(2)} kWh/day</dd>
             </div>
           </dl>

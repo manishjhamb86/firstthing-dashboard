@@ -15,7 +15,8 @@ import { ReplacementDateForm } from "./replacement-date-form";
 import { RescaleRowActions } from "./rescale-row-actions";
 import { RescaleForm } from "./rescale-form";
 import { DemoReviewPanel } from "./demo-review-panel";
-import { effectiveBaselineAt } from "@/lib/benchmark-rescale";
+import { savingsBaselineAt } from "@/lib/savings-baseline";
+import { SavingsAgainstForm } from "./savings-against-form";
 import { inventoryCountFor } from "@/lib/light-type";
 import { RepresentedCountForm } from "./represented-count-form";
 import { RESOLUTION_LABEL, reviewUrgency } from "@/lib/demo-result-review";
@@ -318,7 +319,7 @@ export default async function CircuitDetailPage({
         .then((pl) => pl?.stage === "active_billing" || !!pl?.installationProject?.certificate)
     : false;
 
-  const effectiveBaseline = effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, now);
+  const effectiveBaseline = savingsBaselineAt(circuit, now);
   const effBaselineNow = effectiveBaseline;
   const liveRescaleEvents = circuit.rescaleEvents.filter((e) => !e.voidedAt);
   const voidedRescaleEvents = circuit.rescaleEvents.filter((e) => e.voidedAt);
@@ -434,14 +435,19 @@ export default async function CircuitDetailPage({
 
       <StatRow>
         {[
-          { label: "Theoretical", value: theoretical === null ? "—" : theoretical.toFixed(2), unit: theoretical === null ? "no inventory" : "kWh/day" },
+          { label: "Theoretical load", value: theoretical === null ? "—" : theoretical.toFixed(2), unit: theoretical === null ? "no inventory" : "kWh/day · inventory now" },
           {
-            label: "Baseline",
+            label: "Benchmark consumption",
             value: circuit.preInstallBaseline === null ? "—" : circuit.preInstallBaseline.toFixed(2),
             unit: circuit.preInstallBaseline === null ? "no accepted demo" : agreedPending ? "kWh/day · agreed, demo pending" : "kWh/day · from accepted demos",
           },
           {
-            label: "In force now",
+            label: "Theoretical consumption",
+            value: circuit.theoreticalBaseline === null ? "—" : circuit.theoreticalBaseline.toFixed(2),
+            unit: circuit.theoreticalBaseline === null ? "no accepted demo" : "kWh/day · rated draw, as commissioned",
+          },
+          {
+            label: `In force now · ${circuit.savingsAgainst === "theoretical" ? "theoretical" : "benchmark"}`,
             value: effBaselineNow === null ? "—" : effBaselineNow.toFixed(2),
             unit: effBaselineNow === null ? "no baseline" : liveRescaleEvents.length > 0 ? `after ${liveRescaleEvents.length} rescale${liveRescaleEvents.length === 1 ? "" : "s"}` : "unchanged",
           },
@@ -454,6 +460,31 @@ export default async function CircuitDetailPage({
           <Stat key={f.label} label={f.label} value={f.value} detail={f.unit} />
         ))}
       </StatRow>
+
+      {/* Which of the two stored figures above this circuit's savings are
+          measured against (2026-12-02, user-specified) — read by every report,
+          the portal and the bill through savings-baseline.ts. */}
+      <div className="mt-3 mb-6 space-y-2">
+        <p className="text-sm text-[var(--text-muted)]">
+          Savings on this circuit are measured against its{" "}
+          <strong className="text-[var(--text)]">{circuit.savingsAgainst === "theoretical" ? "theoretical consumption" : "benchmark consumption"}</strong>
+          {circuit.savingsAgainstAt && circuit.savingsAgainstReason ? (
+            <>
+              {" "}— set {formatDate(circuit.savingsAgainstAt)}: {circuit.savingsAgainstReason}
+            </>
+          ) : (
+            " (the default)"
+          )}
+          .
+        </p>
+        <SavingsAgainstForm
+          circuitId={circuit.id}
+          current={circuit.savingsAgainst}
+          benchmarkKwh={circuit.preInstallBaseline}
+          theoreticalKwh={circuit.theoreticalBaseline}
+          canChange={canOverride && !circuit.voidedAt}
+        />
+      </div>
 
       {/* CON-45 — what hangs off this circuit, and the theoretical daily
           figure every pre-installation reading is judged against. Editable

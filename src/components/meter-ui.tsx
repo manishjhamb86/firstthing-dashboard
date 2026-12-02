@@ -450,7 +450,10 @@ function DemoDetail({ label, value, detail }: { label: string; value: string | n
 export function MeterDemoCard({ context }: { context: MeterDemoContext }) {
   if (context.circuitId === null) return null;
   const liveDemos = context.demos.filter((d) => !d.rejected);
-  const rescaled = context.currentBaseline !== null && context.preInstallBaseline !== null && context.currentBaseline !== context.preInstallBaseline;
+  const theoretical = context.savingsAgainst === "theoretical";
+  // Only the benchmark figure is compared with its own commissioned value; the
+  // theoretical in force is a different figure, not a rescaled benchmark.
+  const rescaled = !theoretical && context.currentBaseline !== null && context.preInstallBaseline !== null && context.currentBaseline !== context.preInstallBaseline;
 
   return (
     <Card className="p-6">
@@ -470,9 +473,13 @@ export function MeterDemoCard({ context }: { context: MeterDemoContext }) {
           }
         />
         <DemoDetail
-          label="Before installation"
-          value={context.preInstallBaseline === null ? null : `${context.preInstallBaseline.toFixed(2)} kWh/day`}
-          detail="the commissioned baseline"
+          label={theoretical ? "Theoretical consumption" : "Before installation"}
+          value={
+            theoretical
+              ? context.currentBaseline === null ? null : `${context.currentBaseline.toFixed(2)} kWh/day`
+              : context.preInstallBaseline === null ? null : `${context.preInstallBaseline.toFixed(2)} kWh/day`
+          }
+          detail={theoretical ? "what the lights are rated to draw — savings are measured against this" : "the commissioned baseline"}
         />
         <DemoDetail
           label="Benchmark"

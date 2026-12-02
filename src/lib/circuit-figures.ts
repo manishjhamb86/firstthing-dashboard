@@ -15,7 +15,7 @@ import type { Tx } from "@/lib/tx";
 import { logger } from "@/lib/logger";
 import { reconcileOfferWithDemos } from "@/lib/offer-demo-reconcile";
 import { deriveCircuitFigures, demoSavingsPct, BAND_MAX_PCT, BAND_MIN_PCT } from "@/lib/circuit-demos";
-import { EXCLUSION_DEVICE_SELECT, exclusionFromDevices, type Exclusion } from "@/lib/circuit-load";
+import { EXCLUSION_DEVICE_SELECT, exclusionFromDevices, expectedDailyKwh, type Exclusion } from "@/lib/circuit-load";
 import { demoCircuitState, type DemoStepFacts } from "@/lib/demo-steps";
 import { changedSince, type AcceptanceDay } from "@/lib/demo-acceptance";
 import { hasPostPeriod, hasPrePeriod, periodOfDay } from "@/lib/demo-periods";
@@ -117,6 +117,9 @@ export async function resyncCircuitFigures(tx: Tx, circuitId: string, actorId: s
       meteredLightCount: true,
       lightCountAtDemoLock: true,
       preInstallBaseline: true,
+      theoreticalBaseline: true,
+      wattage: true,
+      workingHours: true,
       benchmarkSavingsPct: true,
       benchmarkOverridePct: true,
       benchmarkOverrideReason: true,
@@ -162,6 +165,23 @@ export async function resyncCircuitFigures(tx: Tx, circuitId: string, actorId: s
   if (anyAccepted) {
     data.preInstallBaseline = figures.baseline;
     data.benchmarkSavingsPct = figures.benchmark.pct;
+    // The theoretical consumption of the same lights, kept beside the
+    // benchmark consumption (2026-12-02, user-specified). Re-derived from the
+    // load inventory whenever it changes, but — like the light count just
+    // below — frozen once a light-count change is on record: the rescale
+    // replay (savings-baseline.ts) owns it from then on, and the inventory
+    // may by then carry lines that rescale added.
+    if (circuit.rescaleEvents.length === 0) {
+      const lights = figures.meteredLightCount ?? circuit.meteredLightCount;
+      const theoretical = expectedDailyKwh({
+        meteredLightCount: lights,
+        wattage: circuit.wattage,
+        workingHours: circuit.workingHours ?? 24,
+        devices: circuit.devices,
+      });
+      const next = Number.isFinite(theoretical) && theoretical > 0 ? theoretical : null;
+      if (next !== circuit.theoreticalBaseline) data.theoreticalBaseline = next;
+    }
     // The baseline is the draw of the lights the demos metered, so the
     // circuit's metered count follows it (2026-09-27, user-caught: Aditya Mega
     // City still read the 91 typed in from its agreement after a demo metered

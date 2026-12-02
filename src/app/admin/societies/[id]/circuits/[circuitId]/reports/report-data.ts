@@ -21,7 +21,8 @@ import {
   type SavingsBand,
   type VarianceBand,
 } from "@/lib/circuit-load";
-import { effectiveBaselineAt } from "@/lib/benchmark-rescale";
+import { savingsBaselineAt, commissionedLightCount, lightCountAt, type SavingsAgainst } from "@/lib/savings-baseline";
+import { buildSavingsTrace, type SavingsTrace } from "@/lib/savings-trace";
 
 export type ReportDay = {
   date: string;
@@ -194,12 +195,12 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
     .map((r) => {
       const autoReason = r.excludedAt === null ? monitoringDayAutoExclusion(r) : null;
       const row = autoReason ? { ...r, excludedAt: r.date, excludedReason: autoReason } : r;
-      return toDay(row, "post", (d) => effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, d));
+      return toDay(row, "post", (d) => savingsBaselineAt(circuit, d));
     });
 
   const avgVariance =
     preAverage !== null && theoretical !== null ? varianceAgainstTheoretical(preAverage, theoretical) : null;
-  const effBaselineNow = effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, new Date());
+  const effBaselineNow = savingsBaselineAt(circuit, new Date());
 
   // Full installation + demo lights (2026-09-27): the stored count is the full
   // installation alone.
@@ -285,6 +286,8 @@ export type SavingsReportSnapshot = {
   representedLightCount: number;
   demoLights: number;
   benchmarkSavingsPct: number | null;
+  /** What the savings are measured against. Absent = the benchmark consumption (the original behaviour). */
+  savingsAgainst?: SavingsAgainst;
   month: string;
   baselineKwhPerDay: number | null;
   days: ReportDay[];
@@ -292,6 +295,105 @@ export type SavingsReportSnapshot = {
   fee: CircuitFeeLineForMonth | null;
   generatedAt: string;
 };
+
+/**
+ * The report's own rupee figure and the numbers it is made of (2026-10-12,
+ * user-specified): the "before" figure of the demo's lights — the benchmark
+ * consumption or the theoretical consumption, per the circuit's own basis —
+ * extrapolated to every light installed, at the contracted benchmark %.
+ * Shared by the snapshot and the calculation trace so the two cannot differ.
+ */
+export function monthlyEstimate(
+  report: NonNullable<Awaited<ReturnType<typeof loadCircuitReport>>>,
+  month: string,
+) {
+  const c = report.circuit;
+  const unitRate = c.siteSurvey?.pipeline.contract?.versions[0]?.unitElectricityRate ?? null;
+  const demoLightCount = report.demo?.meteredLightCount ?? null;
+  // The demo's own "before" figure, on the basis the circuit is measured against.
+  const demoBefore = c.savingsAgainst === "theoretical" ? c.theoreticalBaseline : c.preInstallBaseline;
+  const totalLightCount = totalLights(c.representedLightCount, report.demoLights);
+  const daysInMonth = daysInPeriod(month);
+  const estimate =
+    c.preInstallBaseline !== null &&
+    demoBefore !== null &&
+    demoLightCount !== null &&
+    demoLightCount > 0 &&
+    c.benchmarkSavingsPct !== null &&
+    unitRate !== null
+      ? fullInstallSavingsEstimate({
+          demoBaselineKwhPerDay: demoBefore,
+          demoLightCount,
+          totalLightCount,
+          benchmarkSavingsPct: c.benchmarkSavingsPct,
+          daysInMonth,
+          unitElectricityRate: unitRate,
+        })
+      : null;
+  return {
+    estimate,
+    inputs:
+      estimate && demoBefore !== null && demoLightCount !== null && unitRate !== null
+        ? { baselineKwhPerDayUsed: demoBefore, demoLightCount, totalLightCount, daysInMonth, unitElectricityRate: unitRate }
+        : null,
+  };
+}
+
+/** The released fee line's own figures for one circuit-month, for the trace's cross-checks. */
+async function releasedLineFor(circuitId: string, period: string) {
+  return db.circuitFeeLine.findFirst({
+    where: { circuitId, calculation: { period, status: "released" } },
+    select: {
+      baselineKwhPerDay: true,
+      savingsAgainst: true,
+      measuredSavingsPct: true,
+      benchmarkSavingsPct: true,
+      savedKwh: true,
+      savedValue: true,
+      amount: true,
+      coverageDays: true,
+    },
+  });
+}
+
+/**
+ * The end-to-end calculation trace shown above the monthly report: every
+ * figure in the order it was arrived at, with the arithmetic between them.
+ * Built from the same data the report itself renders, by the pure
+ * `buildSavingsTrace`, so a number on the trace and the same number on the
+ * report can only disagree if there is a real bug — which its checks flag.
+ */
+export async function buildMonthlyTrace(
+  report: NonNullable<Awaited<ReturnType<typeof loadCircuitReport>>>,
+  month: string,
+  snapshot: SavingsReportSnapshot,
+): Promise<SavingsTrace> {
+  const c = report.circuit;
+  const { estimate, inputs } = monthlyEstimate(report, month);
+  const released = await releasedLineFor(c.id, month);
+  const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0));
+  return buildSavingsTrace({
+    period: month,
+    basis: c.savingsAgainst,
+    benchmarkKwh: c.preInstallBaseline,
+    theoreticalKwh: c.theoreticalBaseline,
+    demos: c.demos
+      .filter((d) => !d.voidedAt)
+      .map((d) => ({ sequence: d.sequence, lights: d.meteredLightCount, preAverage: d.preInstallBaseline, postAverage: d.postInstallAverage, savingsPct: d.savingsPct, rejected: d.rejected })),
+    inventory: report.inventory.map((l) => ({ name: l.name, count: l.count, wattage: l.wattage, hoursPerDay: l.hoursPerDay, excluded: l.excluded })),
+    rescales: c.rescaleEvents.filter((e) => !e.voidedAt && e.effectiveDate.getTime() <= monthEnd.getTime()),
+    commissionedLights: commissionedLightCount(c.meteredLightCount, c.rescaleEvents),
+    lightsAtMonthEnd: lightCountAt(c, monthEnd),
+    baselineAt: (d) => savingsBaselineAt(c, d),
+    exclusion: report.monitoringExclusion,
+    days: snapshot.days.map((d) => ({ date: d.date, kWh: d.kWh, excluded: d.excluded, excludedReason: d.excludedReason })),
+    contractedBenchmarkPct: c.benchmarkSavingsPct,
+    reportedSavingsPct: snapshot.summary.savingsPct,
+    reportedAverageKwh: snapshot.summary.averageKwh,
+    estimate: estimate && inputs ? { ...inputs, baselineKwh: estimate.baselineKwh, savedKwh: estimate.savedKwh, savedValue: estimate.savedValue } : null,
+    releasedLine: released,
+  });
+}
 
 export async function buildMonthlySnapshot(
   report: NonNullable<Awaited<ReturnType<typeof loadCircuitReport>>>,
@@ -305,8 +407,7 @@ export async function buildMonthlySnapshot(
   // (`periodSavingsSummary`); the single "Baseline in force" figure shown
   // alongside it is the baseline as of the last counted day of the month
   // itself, so the two can never disagree the way they did here.
-  const baselineAt = (d: Date) =>
-    effectiveBaselineAt(report.circuit.preInstallBaseline, report.circuit.rescaleEvents, d);
+  const baselineAt = (d: Date) => savingsBaselineAt(report.circuit, d);
   const lastDay = days.length > 0 ? new Date(days[days.length - 1].date) : null;
 
   // The report's OWN figure (2026-10-12, user-specified) — the demo's own
@@ -316,23 +417,7 @@ export async function buildMonthlySnapshot(
   // comes only from a released fee line (never computed here), so this
   // changes what the report SAYS was saved without touching what the
   // society is invoiced.
-  const unitRate = report.circuit.siteSurvey?.pipeline.contract?.versions[0]?.unitElectricityRate ?? null;
-  const demoLightCount = report.demo?.meteredLightCount ?? null;
-  const estimate =
-    report.circuit.preInstallBaseline !== null &&
-    demoLightCount !== null &&
-    demoLightCount > 0 &&
-    report.circuit.benchmarkSavingsPct !== null &&
-    unitRate !== null
-      ? fullInstallSavingsEstimate({
-          demoBaselineKwhPerDay: report.circuit.preInstallBaseline,
-          demoLightCount,
-          totalLightCount: totalLights(report.circuit.representedLightCount, report.demoLights),
-          benchmarkSavingsPct: report.circuit.benchmarkSavingsPct,
-          daysInMonth: daysInPeriod(month),
-          unitElectricityRate: unitRate,
-        })
-      : null;
+  const { estimate } = monthlyEstimate(report, month);
   const realFee = await circuitFeeLineFor(report.circuit.id, month);
   const fee: CircuitFeeLineForMonth | null =
     estimate && realFee
@@ -347,6 +432,10 @@ export async function buildMonthlySnapshot(
     representedLightCount: report.circuit.representedLightCount,
     demoLights: report.demoLights,
     benchmarkSavingsPct: report.circuit.benchmarkSavingsPct,
+    // Only a circuit measured against its theoretical consumption says so:
+    // a benchmark circuit's snapshot stays byte-identical to the ones already
+    // published (sameSnapshot would otherwise flag every one as changed).
+    ...(report.circuit.savingsAgainst === "theoretical" ? { savingsAgainst: "theoretical" as const } : {}),
     month,
     baselineKwhPerDay: lastDay ? baselineAt(lastDay) : report.effBaselineNow,
     days,

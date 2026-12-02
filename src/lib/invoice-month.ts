@@ -38,6 +38,7 @@
  */
 
 import { prorateFinalMonth, prorateFirstMonth, type Proration } from "./billing-start";
+import type { SavingsAgainst } from "@/lib/savings-baseline";
 import { measuredSavingsPct } from "./monthly-calculation";
 import { excludedKwhAt, replacedLightCount, SAVINGS_SUSPECT_ABOVE, savingsPct, type Exclusion } from "./circuit-load";
 import { daysInPeriod } from "./reading-normalize";
@@ -63,6 +64,8 @@ export type InvoiceMonthCircuit = {
   representedLightCount: number;
   /** The baseline in force for this period (INV-07 replay), or null when none was ever commissioned. */
   baselineKwhPerDay: number | null;
+  /** What `baselineKwhPerDay` is — the demo's baseline or the lights' theoretical draw. Absent = benchmark. */
+  savingsAgainst?: SavingsAgainst;
   benchmarkSavingsPct: number | null;
   benchmarkSource: BenchmarkSource;
   /**
@@ -202,6 +205,8 @@ export type DerivedLine = {
   daysInMonth: number;
   proration: Proration | null;
   baselineKwhPerDay: number;
+  /** What `baselineKwhPerDay` is — stored on the fee line so the bill says which. */
+  savingsAgainst: SavingsAgainst;
   benchmarkSavingsPct: number;
   /** The % this line's saving was computed at — measured or the benchmark, per `basis`. */
   savingsPct: number;
@@ -385,6 +390,7 @@ export function deriveInvoiceMonth(input: {
       daysInMonth,
       proration,
       baselineKwhPerDay: circuit.baselineKwhPerDay,
+      savingsAgainst: circuit.savingsAgainst ?? "benchmark",
       benchmarkSavingsPct: benchmark ?? savingsPct,
       savingsPct,
       baselineConsumptionKwh,

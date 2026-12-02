@@ -10059,3 +10059,45 @@ society filters, 25 to a page with Newer / Older, and Open / Withdraw on each ro
 reason. A document's own page now goes back to this list. **One layout lesson:** a screen-reader-only header label
 (`sr-only` is `position: absolute`) escapes an `overflow-x-auto` box that is not itself positioned, and widened the
 whole page on a phone (scrollWidth 793 at 390px). The scroll box is now `relative`.
+
+### Savings measured against benchmark OR theoretical consumption (2026-12-02, user-specified)
+
+A saving is "(before − after) ÷ before". "Before" was always the demo's measured baseline. An
+agreement can instead be priced on the lights' **theoretical** draw, so each circuit now stores both
+figures side by side and names the one it uses:
+
+- `Circuit.preInstallBaseline` — **benchmark consumption** (unchanged, demo-measured).
+- `Circuit.theoreticalBaseline` — **theoretical consumption**: Σ count × W × h ÷ 1000 of the same
+  lights (the load inventory when its lines add up to the demos' lights, else lights × the circuit's
+  wattage × working hours — `expectedDailyKwh`). A cache like the baseline: written only by
+  `resyncCircuitFigures`, and **frozen once a light-count change is on record** (the inventory may
+  then carry lines the rescale added). The migration backfills it for commissioned circuits.
+- `Circuit.savingsAgainst` (`benchmark` default | `theoretical`) + reason/by/at; changing it is a
+  billing-affecting act (INV-03): operations lead only, reason required, old value to `ChangeLog`
+  (`setSavingsAgainst`, `refuseSavingsAgainstChange`). `CircuitFeeLine.savingsAgainst` records what
+  a bill was raised on, so a released bill is never restated by a later switch.
+
+**One check, everywhere.** `src/lib/savings-baseline.ts` → `savingsBaselineAt(circuit, date)` reads
+`savingsAgainst` and returns the relevant stored figure. A light-count rescale moves the theoretical
+by the same newCount ÷ oldCount ratio as the benchmark. Every reader that states a *saving* uses it:
+monthly calculation (`billing/actions.ts`, `invoice-month-loader.ts` → fee lines, invoice-first and
+re-derive), the monthly report and its rupee estimate (`report-data.ts`), portal energy, meter view,
+live monitoring, deviations review, band alerts. **Deliberately left on the benchmark**: day
+*plausibility* (offline/suspect classification in `monitoring-projection`, portal "under review",
+release-queue flagged days) — a data-quality check on what the meter measured, not a statement of
+saving — and the demo's own reports/benchmark derivation.
+
+Consequence to know: `contractedFeeForCircuit` derives the fixed monthly fee from the baseline in
+force, so switching a circuit's basis moves that circuit's contracted fee. That is intended — the basis
+is the number the agreement was priced on — but it is why the switch needs a reason and authority.
+
+**Calculation trace** above every monthly savings report (`CalculationTrace`, `savings-trace.ts`,
+operator pages only, `no-print`, not in the published snapshot): the basis, both stored figures, the
+figure in force with its origin (demos / inventory lines / rescales), exclusions, the month's readings,
+the saving with its formula, the contract comparison and the rupee figures, plus checks (trace vs
+report, stored theoretical vs inventory, released bill vs report). A published snapshot only carries
+`savingsAgainst` when it is `theoretical`, so existing published months still compare equal.
+
+Verified on Galaxy North Avenue-II, Nov 2026 (read-only production query): benchmark reproduces the
+report's ₹64,758.57 exactly (0.46789 kWh/day per light × 1,180 × 30 × 62.06% × ₹6.30). Not yet run:
+`pnpm build`, the migration against any database, a browser pass.

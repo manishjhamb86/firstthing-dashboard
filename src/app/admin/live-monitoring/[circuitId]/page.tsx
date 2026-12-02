@@ -1,4 +1,5 @@
 import { ExclusionNote } from "@/components/exclusion-note";
+import { savingsBaselineAt } from "@/lib/savings-baseline";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -6,7 +7,6 @@ import { demoLightsInstalled, describeLights } from "@/lib/light-population";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { Card, PageHeader, StatusChip } from "@/components/ui";
 import { liveMonitoringBlocker } from "@/lib/live-monitoring";
-import { effectiveBaselineAt } from "@/lib/benchmark-rescale";
 import { formatDate } from "@/lib/format-date";
 import {
   EXCLUSION_DEVICE_SELECT, exclusionFromDevices,
@@ -111,7 +111,7 @@ export default async function LiveMonitoringCircuitPage({
   }
 
   const circuitHref = `/admin/societies/${circuit.societyId}/circuits/${circuit.id}`;
-  const baselineNow = effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, new Date());
+  const baselineNow = savingsBaselineAt(circuit, new Date());
   // What stayed on the circuit unreplaced — off both sides of every saving here.
   const exclusion = exclusionFromDevices(circuit.devices, "monitoring");
 
@@ -133,7 +133,7 @@ export default async function LiveMonitoringCircuitPage({
   const monitoringDays: StoredReadingDTO[] = circuit.meterReadings
           .filter((r) => monitoringStart === null || r.date.getTime() >= monitoringStart.getTime())
           .map((r) => {
-            const b = effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, r.date);
+            const b = savingsBaselineAt(circuit, r.date);
             const pct = b === null ? null : savingsPct(b, r.kWh, exclusion);
             return {
               id: r.id,
@@ -183,7 +183,7 @@ export default async function LiveMonitoringCircuitPage({
   // Each day against the baseline in force THAT DAY (INV-07 replay), not a
   // single "now" figure spanning periods that may cross a rescale (2026-10-02,
   // user-caught on a printed report whose headline and day rows disagreed).
-  const baselineAt = (d: Date) => effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, d);
+  const baselineAt = (d: Date) => savingsBaselineAt(circuit, d);
   const periodPct = (days: StoredReadingDTO[]) => {
     const s = periodSavingsSummary(baselineAt, days.map((d) => ({ date: d.date, kWh: d.kWh, excluded: d.excluded })), exclusion);
     return s.savingsPct === null ? null : { pct: s.savingsPct, band: s.band, days: days.filter((d) => !d.excluded).length };
@@ -273,7 +273,9 @@ export default async function LiveMonitoringCircuitPage({
                 </div>
                 {baselineRescaled && (
                   <div className="flex justify-between gap-4">
-                    <dt className="text-[var(--text-subtle)]">Baseline in force (rescaled)</dt>
+                    <dt className="text-[var(--text-subtle)]">
+                      {circuit.savingsAgainst === "theoretical" ? "Theoretical consumption in force (rescaled)" : "Baseline in force (rescaled)"}
+                    </dt>
                     <dd className="num">{baselineNow?.toFixed(2)} kWh/day</dd>
                   </div>
                 )}

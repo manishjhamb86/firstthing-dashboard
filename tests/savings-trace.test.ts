@@ -1,0 +1,102 @@
+import { describe, it, expect } from "vitest";
+import { buildSavingsTrace, type TraceInput } from "@/lib/savings-trace";
+import { NO_EXCLUSION } from "@/lib/circuit-load";
+
+// The Galaxy North Avenue-II November 2026 report: 30 days at 12.80 kWh/day
+// against a 35.56 kWh/day benchmark consumption → 64.0% saved.
+const days = Array.from({ length: 30 }, (_, n) => ({ date: `2026-11-${String(n + 1).padStart(2, "0")}`, kWh: 12.8, excluded: false, excludedReason: null }));
+const input = (over: Partial<TraceInput> = {}): TraceInput => ({
+  period: "2026-11",
+  basis: "benchmark",
+  benchmarkKwh: 35.56,
+  theoreticalKwh: 40,
+  demos: [{ sequence: 1, lights: 76, preAverage: 35.56, postAverage: 12.8, savingsPct: 64.0, rejected: false }],
+  inventory: [{ name: "Tube light", count: 76, wattage: 22, hoursPerDay: 24, excluded: false }],
+  rescales: [],
+  commissionedLights: 76,
+  lightsAtMonthEnd: 76,
+  baselineAt: () => 35.56,
+  exclusion: NO_EXCLUSION,
+  days,
+  contractedBenchmarkPct: 62.06,
+  reportedSavingsPct: ((35.56 - 12.8) / 35.56) * 100,
+  reportedAverageKwh: 12.8,
+  estimate: null,
+  releasedLine: null,
+  ...over,
+});
+const step = (t: ReturnType<typeof buildSavingsTrace>, id: string) => t.steps.find((s) => s.id === id)!;
+
+describe("buildSavingsTrace", () => {
+  it("arrives at the report's own 64% and shows the arithmetic", () => {
+    const t = buildSavingsTrace(input());
+    const saving = step(t, "saving");
+    expect(saving.formula).toContain("(35.56 − 12.80) ÷ 35.56 × 100 = 64.0%");
+    expect(saving.rows.find((r) => r.key)?.value).toBe("64.0%");
+    expect(step(t, "readings").rows.find((r) => r.key)?.value).toBe("12.80 kWh/day");
+  });
+
+  it("every check agrees on a clean month", () => {
+    const t = buildSavingsTrace(input());
+    expect(t.checks.length).toBeGreaterThan(0);
+    expect(t.checks.every((c) => c.ok)).toBe(true);
+  });
+
+  it("marks which stored figure is used", () => {
+    const b = step(buildSavingsTrace(input()), "basis").rows;
+    expect(b[0].label).toContain("USED");
+    expect(b[1].label).not.toContain("USED");
+    const t = step(buildSavingsTrace(input({ basis: "theoretical", baselineAt: () => 40 })), "basis").rows;
+    expect(t[1].label).toContain("USED");
+    expect(t[0].label).not.toContain("USED");
+  });
+
+  it("on the theoretical basis the saving is measured against the theoretical figure", () => {
+    const t = buildSavingsTrace(input({ basis: "theoretical", baselineAt: () => 40, reportedSavingsPct: ((40 - 12.8) / 40) * 100 }));
+    expect(step(t, "saving").formula).toContain("(40.00 − 12.80) ÷ 40.00 × 100 = 68.0%");
+    expect(step(t, "baseline").rows.some((r) => r.note?.includes("76 × 22 W × 24 h"))).toBe(true);
+  });
+
+  it("flags a report that disagrees with the trace", () => {
+    const t = buildSavingsTrace(input({ reportedSavingsPct: 60 }));
+    const c = t.checks.find((x) => x.label.startsWith("Verified savings"))!;
+    expect(c.ok).toBe(false);
+    expect(c.detail).toContain("64.00%");
+  });
+
+  it("holds excluded days out of the average and says why", () => {
+    const withExcluded = days.map((d, n) => (n < 2 ? { ...d, kWh: 0, excluded: true, excludedReason: "meter offline" } : d));
+    const t = buildSavingsTrace(input({ days: withExcluded }));
+    const r = step(t, "readings").rows;
+    expect(r.find((x) => x.label === "Days counted")?.value).toBe("28");
+    expect(r.find((x) => x.label === "Days excluded")?.note).toBe("2 × meter offline");
+  });
+
+  it("flags a stored theoretical that no longer matches the inventory", () => {
+    // 76 × 22 W × 24 h = 40.13 kWh/day; stored 30 is stale.
+    const t = buildSavingsTrace(input({ theoreticalKwh: 30 }));
+    const c = t.checks.find((x) => x.label.startsWith("Stored theoretical"))!;
+    expect(c.ok).toBe(false);
+    expect(c.detail).toContain("not refreshed");
+  });
+
+  it("flags a bill raised on the other basis", () => {
+    const t = buildSavingsTrace(
+      input({ releasedLine: { baselineKwhPerDay: 40, savingsAgainst: "theoretical", measuredSavingsPct: 68, benchmarkSavingsPct: 62.06, savedKwh: 1, savedValue: 1, amount: 1, coverageDays: 30 } }),
+    );
+    const c = t.checks.find((x) => x.label.startsWith("Baseline: released bill"))!;
+    expect(c.ok).toBe(false);
+    expect(c.detail).toContain("billed against theoretical consumption");
+  });
+
+  it("traces the rupee figure from lights to rupees", () => {
+    const t = buildSavingsTrace(
+      input({
+        estimate: { baselineKwhPerDayUsed: 35.56, demoLightCount: 76, totalLightCount: 1180, daysInMonth: 30, unitElectricityRate: 7.24, baselineKwh: 16565.18, savedKwh: 10280.1, savedValue: 74000 },
+      }),
+    );
+    const m = step(t, "money");
+    expect(m.formula).toContain("1,180 lights");
+    expect(m.rows.find((r) => r.key)?.value).toContain("₹74,000.00");
+  });
+});

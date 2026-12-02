@@ -456,7 +456,13 @@ export default async function PortalHomePage() {
                   tone="ok"
                   value={pctText}
                   label="Savings achieved"
-                  detail="vs your pre-install baseline"
+                  detail={
+                    energy && energy.circuits.length > 0 && energy.circuits.every((c) => c.savingsAgainst === "theoretical")
+                      ? "vs the theoretical consumption of your lights"
+                      : energy && energy.circuits.some((c) => c.savingsAgainst === "theoretical")
+                        ? "vs your pre-install baseline or the lights' theoretical consumption, per circuit"
+                        : "vs your pre-install baseline"
+                  }
                 />
                 <HealthBubble issues={healthIssues} summary={healthSummary} />
               </div>

@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { savingsBaselineAt, type SavingsAgainst } from "@/lib/savings-baseline";
 import { db } from "@/lib/db";
 import { demoLightsInstalled, totalLights } from "@/lib/light-population";
 import { circuitMonitoringStart } from "@/lib/monitoring-projection";
@@ -120,6 +121,8 @@ export type PortalCircuit = {
   band: SavingsBand | null;
   benchmarkPct: number | null;
   baselineNow: number | null;
+  /** What `baselineNow` and every saving on this circuit is measured against. */
+  savingsAgainst: SavingsAgainst;
 };
 
 export type PortalEnergy = {
@@ -182,6 +185,8 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
       representedLightCount: true,
       benchmarkSavingsPct: true,
       preInstallBaseline: true,
+      savingsAgainst: true,
+      theoreticalBaseline: true,
       rescaleEvents: true,
       devices: { select: EXCLUSION_DEVICE_SELECT },
       // Every live demo: the first is the initial demo (its lights are the
@@ -222,7 +227,7 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
   );
   const perCircuit = installed.map((c) => {
     const from = starts.get(c.id) ?? c.lightReplacementDate;
-    const baselineNow = effectiveBaselineAt(c.preInstallBaseline, c.rescaleEvents, today);
+    const baselineNow = savingsBaselineAt(c, today);
     const monitoring: Day[] = c.meterReadings
       .filter((r) => (from ? (starts.get(c.id) ? r.date >= from : r.date > from) : true))
       .map((r) => {
@@ -235,6 +240,8 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
         // deliberate: it is the SAME check the invoice-first stats already
         // apply, so a day cannot read fine here and suspect on the invoice —
         // and an operator's override on one shows up on both alike.
+        // Day plausibility is judged against what the circuit was MEASURED to draw,
+        // whichever basis the savings are stated on: it is a data-quality check.
         const dayBaselineForClassify = effectiveBaselineAt(c.preInstallBaseline, c.rescaleEvents, r.date);
         const cls = classifyDay(
           {
@@ -287,7 +294,7 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
     // across the whole headline month (2026-10-02, user-caught) — a rescale
     // landing mid-month must not retroactively inflate or deflate days
     // measured before it.
-    const dayBaselineAt = (d: Date) => effectiveBaselineAt(c.preInstallBaseline, c.rescaleEvents, d);
+    const dayBaselineAt = (d: Date) => savingsBaselineAt(c, d);
     const s = periodSavingsSummary(
       dayBaselineAt,
       monthDaysAll.map((d) => ({ date: d.date, kWh: d.kWh, excluded: d.excluded || d.underReview })),
@@ -330,6 +337,7 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
       band: s.band,
       benchmarkPct: c.benchmarkSavingsPct,
       baselineNow,
+      savingsAgainst: c.savingsAgainst,
       lightHistory: lightCountStages({
         currentLightCount: c.meteredLightCount,
         commissionedBaseline: c.preInstallBaseline,
@@ -350,7 +358,7 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
       monitoringFrom: (starts.get(c.id) ?? null)?.toISOString().slice(0, 10) ?? null,
       monitoring: monitoring.map((d) => ({
         ...d,
-        baseline: effectiveBaselineAt(c.preInstallBaseline, c.rescaleEvents, new Date(`${d.date}T00:00:00Z`)),
+        baseline: savingsBaselineAt(c, new Date(`${d.date}T00:00:00Z`)),
       })),
       lastVerifiedAt: (lastVerifiedAt(c.rescaleEvents, c.lightReplacementDate, today) ?? null)
         ?.toISOString()
@@ -377,11 +385,7 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
         byDate.set(d.date, cur);
         continue;
       }
-      const dayBaseline = effectiveBaselineAt(
-        p.c.preInstallBaseline,
-        p.c.rescaleEvents,
-        new Date(`${d.date}T00:00:00Z`),
-      );
+      const dayBaseline = savingsBaselineAt(p.c, new Date(`${d.date}T00:00:00Z`));
       cur.kWh += d.kWh;
       cur.counted += 1;
       if (dayBaseline === null) cur.missingBaseline = true;

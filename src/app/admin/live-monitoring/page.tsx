@@ -1,11 +1,11 @@
 import Link from "next/link";
+import { savingsBaselineAt } from "@/lib/savings-baseline";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { circuitMonitoringStart } from "@/lib/monitoring-projection";
 import { PageHeader, Stat, StatRow, StatusChip } from "@/components/ui";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { LIVE_MONITORING_WHERE } from "@/lib/live-monitoring";
-import { effectiveBaselineAt } from "@/lib/benchmark-rescale";
 import { EXCLUSION_DEVICE_SELECT, exclusionFromDevices, periodSavingsSummary } from "@/lib/circuit-load";
 import { LiveList, type LiveSocietyRow } from "./live-list";
 
@@ -46,7 +46,7 @@ export default async function LiveMonitoringPage() {
     // Each day against the baseline in force that day, not "now" applied
     // across the whole monitoring history (2026-10-02, user-caught).
     const summary = periodSavingsSummary(
-      (d) => effectiveBaselineAt(c.preInstallBaseline, c.rescaleEvents, d),
+      (d) => savingsBaselineAt(c, d),
       days.map((d) => ({ date: d.date, kWh: d.kWh, excluded: d.excludedAt !== null })),
       exclusionFromDevices(c.devices, "monitoring"),
     );

@@ -1339,6 +1339,14 @@ model Circuit {
   // The baseline and benchmark are caches of the accepted demos (2026-09-26),
   // written only by resyncCircuitFigures.
   preInstallBaseline            Float?      @map("pre_install_baseline")
+  /// The theoretical consumption of the lights the demos metered, kWh/day —
+  /// Σ count × watts × hours ÷ 1000 off the load inventory — kept NEXT TO the
+  /// benchmark consumption above (2026-12-02, user-specified). `savingsAgainst`
+  /// says which of the two this circuit's savings are measured against.
+  /// Like preInstallBaseline it is a cache, written only by
+  /// resyncCircuitFigures, and stays as commissioned: a light-count change
+  /// rescales it by replay (src/lib/savings-baseline.ts), never in place.
+  theoreticalBaseline           Float?      @map("theoretical_baseline")
   // FEAT-014 — the number the contract prices against (CON-20's 60-80%
   // band). System-computed only; FEAT-014-AC-4 requires no manual entry
   // path exists for it. FEAT-014 AC-8 (2026-08-27) adds ONE: a recorded
@@ -1355,6 +1363,15 @@ model Circuit {
   benchmarkOverrideReason String?      @map("benchmark_override_reason")
   benchmarkOverrideById   String?      @map("benchmark_override_by_id")
   benchmarkOverrideAt     DateTime?    @map("benchmark_override_at")
+
+  /// Which number this circuit's savings are calculated against — see
+  /// SavingsAgainst. Changing it is a billing-affecting act, so it carries who,
+  /// when and why (INV-03); a released bill keeps the basis it was billed on
+  /// (CircuitFeeLine.savingsAgainst) and is never restated.
+  savingsAgainst       SavingsAgainst @default(benchmark) @map("savings_against")
+  savingsAgainstReason String?        @map("savings_against_reason")
+  savingsAgainstById   String?        @map("savings_against_by_id")
+  savingsAgainstAt     DateTime?      @map("savings_against_at")
   state                   CircuitState @default(surveyed)
   createdAt               DateTime     @default(now()) @map("created_at")
   // Who selected this candidate. Null for every circuit predating the column,
@@ -3054,6 +3071,20 @@ enum CalculationSource {
   @@map("calculation_source")
 }
 
+// What a circuit's SAVINGS are measured against (2026-12-02, user-specified).
+// `benchmark` — the pre-installation consumption the demo measured (the
+// baseline in force, rescaled for light-count changes): the original and
+// default behaviour. `theoretical` — the rated draw of the circuit's own
+// lights (Σ count × watts × hours ÷ 1000 from its load inventory), the other
+// figure an agreement can be priced on. One choice per circuit; every screen,
+// report and bill reads it through src/lib/savings-baseline.ts.
+enum SavingsAgainst {
+  benchmark
+  theoretical
+
+  @@map("savings_against")
+}
+
 // What a fee line's SAVING rests on (FEAT-110). `measured` — the circuit's
 // own readings for the month, above CON-12's floor. `agreed` — the benchmark
 // agreed on the demo, the fallback while no readings exist. The bill is the
@@ -3230,6 +3261,9 @@ model CircuitFeeLine {
   extrapolatedConsumption Float @map("extrapolated_consumption")
 
   baselineKwhPerDay   Float @map("baseline_kwh_per_day")
+  /// What `baselineKwhPerDay` is: the demo's measured baseline or the lights'
+  /// theoretical draw. Stored so a billed line says which, months later (INV-02).
+  savingsAgainst      SavingsAgainst @default(benchmark) @map("savings_against")
   benchmarkSavingsPct Float @map("benchmark_savings_pct")
   // On an `agreed` line (CON-47) this holds the % the saving was computed
   // at — the benchmark — so one column answers "what % does this line rest

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
+import { SAVINGS_BASELINE_SELECT, savingsBaselineAt } from "@/lib/savings-baseline";
 import { circuitMonitoringStart } from "@/lib/monitoring-projection";
 import { logger } from "@/lib/logger";
-import { effectiveBaselineAt } from "@/lib/benchmark-rescale";
 import { EXCLUSION_DEVICE_SELECT, exclusionFromDevices, periodSavingsSummary } from "@/lib/circuit-load";
 import { evaluateCompliance } from "@/lib/monthly-calculation";
 import { circuitName } from "@/lib/meter-view";
@@ -81,9 +81,8 @@ export async function evaluateCircuitBand(circuitId: string): Promise<BandVerdic
       voidedAt: true,
       location: true,
       lightType: true, name: true,
-      preInstallBaseline: true,
+      ...SAVINGS_BASELINE_SELECT,
       benchmarkSavingsPct: true,
-      rescaleEvents: true,
       devices: { select: EXCLUSION_DEVICE_SELECT },
       society: { select: { name: true } },
       meterReadings: { where: { source: "csv" }, orderBy: { date: "asc" } },
@@ -123,7 +122,7 @@ export async function evaluateCircuitBand(circuitId: string): Promise<BandVerdic
   // across the window — a rescale landing mid-month must not retroactively
   // move days measured before it (2026-10-02, user-caught).
   const summary = periodSavingsSummary(
-    (d) => effectiveBaselineAt(circuit.preInstallBaseline, circuit.rescaleEvents, d),
+    (d) => savingsBaselineAt(circuit, d),
     days.map((d) => ({ date: d.date, kWh: d.kWh, excluded: d.excludedAt !== null })),
     exclusionFromDevices(circuit.devices, "monitoring"),
   );

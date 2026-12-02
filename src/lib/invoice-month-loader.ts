@@ -16,7 +16,8 @@ import { EXCLUSION_DEVICE_SELECT, exclusionFromDevices } from "@/lib/circuit-loa
 
 import { servedUntil } from "@/lib/deal-close";
 import { db } from "@/lib/db";
-import { effectiveBaselineAt, effectiveLightCountAt } from "@/lib/benchmark-rescale";
+import { effectiveLightCountAt } from "@/lib/benchmark-rescale";
+import { savingsBaselineAt } from "@/lib/savings-baseline";
 import { DEMO_LIGHTS_SELECT, demoLightsInstalled, totalLights } from "@/lib/light-population";
 import { circuitName } from "@/lib/circuit-label";
 import type { CircuitMonthReadings, InvoiceMonthPart } from "@/lib/invoice-month";
@@ -157,7 +158,8 @@ export async function loadInvoiceMonthContext(input: {
           lightType: c.lightType,
           meteredLightCount: effectiveLightCountAt(c.meteredLightCount, events, to),
           representedLightCount: lightsOf(c),
-          baselineKwhPerDay: effectiveBaselineAt(c.preInstallBaseline, events, to),
+          baselineKwhPerDay: savingsBaselineAt({ ...c, rescaleEvents: events }, to),
+          savingsAgainst: c.savingsAgainst,
           benchmarkSavingsPct: override ?? c.benchmarkSavingsPct,
           benchmarkSource: override !== null ? "override" : c.benchmarkSavingsPct !== null ? "demo" : "none",
           exclusion: exclusionFromDevices(c.devices, "monitoring"),

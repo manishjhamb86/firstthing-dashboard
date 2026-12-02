@@ -6,7 +6,7 @@ import { resolvePortalViewer } from "@/lib/portal-viewer";
 import { hasGrant } from "@/lib/portal-access";
 import { db } from "@/lib/db";
 import { BackButton } from "@/components/back-button";
-import { agreementTolerance } from "@/lib/agreement-tolerance";
+import { sheetAgreement } from "@/lib/agreement-tolerance";
 import { MonthlySavingsSheet } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly-sheet";
 import type { SavingsReportSnapshot } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/report-data";
 import { PrintInspectionButton as PrintButton } from "@/app/portal/inspection/[id]/print-button";
@@ -47,7 +47,7 @@ export default async function PortalSavingsReportPage({ params }: { params: Prom
         <div className="flex-1" />
         <PrintButton />
       </div>
-      <MonthlySavingsSheet s={report.snapshot as unknown as SavingsReportSnapshot} tolerancePct={await agreementTolerance(report.circuitId, report.period)} />
+      <MonthlySavingsSheet s={report.snapshot as unknown as SavingsReportSnapshot} {...(await sheetAgreement(report.circuitId, report.period))} />
     </div>
   );
 }

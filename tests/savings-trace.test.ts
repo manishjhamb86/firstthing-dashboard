@@ -110,3 +110,19 @@ describe("buildSavingsTrace", () => {
     expect(off.checks.find((c) => c.label.startsWith("FirsThing's fee"))?.ok).toBe(false);
   });
 });
+
+describe("buildSavingsTrace · additional charges", () => {
+  const est = { baselineKwhPerDayUsed: 35.56, demoLightCount: 76, totalLightCount: 1180, daysInMonth: 30, unitElectricityRate: 6.3, baselineKwh: 16565.18, savedKwh: 6393.6, savedValue: 40279.68 };
+  const bill = { baselineKwhPerDay: 35.56, savingsAgainst: "benchmark" as const, measuredSavingsPct: 60, benchmarkSavingsPct: 60, savedKwh: 6393.6, savedValue: 40279.68, amount: 20699.84, coverageDays: 30 };
+  it("adds a DG charge to the fee and checks the total against the bill", () => {
+    const t = buildSavingsTrace(input({ estimate: est, releasedLine: bill, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null, additionalCharges: [{ label: "DG charges", kind: "fixed", value: 560 }] } }));
+    const rows = step(t, "money").rows;
+    expect(rows.find((r) => r.label === "DG charges")?.value).toBe("₹560.00");
+    expect(rows.find((r) => r.label.startsWith("Payable to FirsThing"))?.value).toBe("₹20,699.84");
+    expect(t.checks.find((c) => c.label.startsWith("FirsThing's fee"))?.ok).toBe(true);
+  });
+  it("shows no charge rows when none are on record", () => {
+    const t = buildSavingsTrace(input({ estimate: est, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null, additionalCharges: [] } }));
+    expect(step(t, "money").rows.some((r) => r.label.startsWith("Payable to FirsThing"))).toBe(false);
+  });
+});

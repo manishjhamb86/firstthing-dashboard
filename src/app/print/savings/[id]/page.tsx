@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { verifyPrintToken } from "@/lib/print-token";
-import { agreementTolerance } from "@/lib/agreement-tolerance";
+import { sheetAgreement } from "@/lib/agreement-tolerance";
 import { MonthlySavingsSheet } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly-sheet";
 import type { SavingsReportSnapshot } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/report-data";
 
@@ -22,7 +22,7 @@ export default async function PrintSavingsReport({ params, searchParams }: { par
   if (!report) notFound();
   return (
     <div className="print-doc mx-auto max-w-[900px] p-4 sm:p-8">
-      <MonthlySavingsSheet s={report.snapshot as unknown as SavingsReportSnapshot} tolerancePct={await agreementTolerance(report.circuitId, report.period)} />
+      <MonthlySavingsSheet s={report.snapshot as unknown as SavingsReportSnapshot} {...(await sheetAgreement(report.circuitId, report.period))} />
     </div>
   );
 }

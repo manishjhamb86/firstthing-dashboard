@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { isDemoMode } from "@/lib/demo-mode";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { isSuperAdmin } from "@/lib/super-admin";
+import { parseAdditionalCharges } from "@/lib/additional-charges";
+import { AdditionalChargesForm } from "./additional-charges-form";
 import { ALLOWED_TOLERANCE_PCT, termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
 import { CorrectTermsForm } from "../offer/correct-terms-form";
 import { Card, CardTitle, EmptyState, PageHeader, StatusChip } from "@/components/ui";
@@ -296,6 +298,16 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                     <dt className="lbl">Spare stock</dt>
                     <dd className="num">{currentTerms.spareStockCount}</dd>
                   </div>
+                  {parseAdditionalCharges(currentTerms.additionalCharges).length > 0 && (
+                    <div>
+                      <dt className="lbl">Additional charges</dt>
+                      <dd className="num">
+                        {parseAdditionalCharges(currentTerms.additionalCharges)
+                          .map((c) => `${c.label}: ${c.kind === "fixed" ? `₹${c.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/month` : `${c.value}% of FirsThing's fee`}`)
+                          .join(" · ")}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="lbl">Terms version</dt>
                     <dd className="num">
@@ -336,6 +348,11 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                     spareStockCount={agreement.offer.spareStockCount}
                     tolerances={[...ALLOWED_TOLERANCE_PCT]}
                   />
+                </div>
+              )}
+              {isSuperAdmin(session.user.email) && currentTerms && (
+                <div className="mt-3">
+                  <AdditionalChargesForm pipelineId={pipeline.id} charges={parseAdditionalCharges(currentTerms.additionalCharges)} />
                 </div>
               )}
               {canEdit && <RegenerateReportsButton pipelineId={pipeline.id} />}

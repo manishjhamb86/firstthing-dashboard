@@ -11,6 +11,8 @@ import { startOfDayUTC } from "@/lib/step-dates";
 import { projectCircuitMonitoring } from "@/lib/monitoring-projection";
 import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 import { logger } from "@/lib/logger";
+import { refuseAdditionalCharges, type AdditionalCharge } from "@/lib/additional-charges";
+import { isSuperAdmin } from "@/lib/super-admin";
 import { refuseOrderedDate } from "@/lib/step-dates";
 import { requireSuperApproval } from "@/lib/pending-approval";
 import { KYC_TYPE_LABEL } from "@/lib/kyc";
@@ -610,4 +612,50 @@ export async function regenerateSavingsReports(pipelineId: string) {
   revalidatePath(`/admin/pipeline/${pipelineId}/agreement`);
   revalidatePath("/portal/documents");
   return { ok: true as const, checked: periods.length, updated, unchanged };
+}
+
+/**
+ * Additional charges on the contract (2026-12-02, user-asked: DG charges on
+ * Arihant Ambar's bill) — a fixed amount a month or a percentage of
+ * FirsThing's fee, added wherever that fee is calculated. Recorded on the
+ * terms version in force; the main admin account only, with a reason, the
+ * old list to the change log. Bills already released stay as they are.
+ */
+export async function setAdditionalCharges(
+  pipelineId: string,
+  charges: AdditionalCharge[],
+  reason: string,
+): Promise<{ error?: string; ok?: true }> {
+  const actor = await resolveAdmin();
+  if (!actor) return { error: "Your session is no longer valid. Sign in again." };
+  if (!isSuperAdmin(actor.email)) {
+    logger.warn("contract.charges_refused", { actorId: actor.id, pipelineId, reason: "not_super_admin" });
+    return { error: "Changing the contract's additional charges is restricted to the main admin account." };
+  }
+  if (!reason.trim()) return { error: "Say why the charges are changing." };
+  const clean = charges.map((c) => ({ label: c.label.trim(), kind: c.kind, value: Number(c.value) }));
+  const refusal = refuseAdditionalCharges(clean);
+  if (refusal) return { error: refusal };
+  const contract = await db.contract.findUnique({
+    where: { pipelineId },
+    select: { id: true, versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, version: true, additionalCharges: true } } },
+  });
+  const v = contract?.versions[0];
+  if (!contract || !v) return { error: "There is no contract on record for this deal yet." };
+  await db.$transaction(async (tx) => {
+    await tx.contractTermVersion.update({ where: { id: v.id }, data: { additionalCharges: clean } });
+    await logChange(tx, {
+      entity: "contract_term_version",
+      entityId: v.id,
+      kind: "edit",
+      field: "additionalCharges",
+      oldValue: v.additionalCharges,
+      newValue: clean,
+      reason: reason.trim(),
+      actorId: actor.id,
+    });
+  });
+  logger.info("contract.charges_set", { actorId: actor.id, pipelineId, contractId: contract.id, version: v.version, count: clean.length });
+  revalidatePath(`/admin/pipeline/${pipelineId}/agreement`);
+  return { ok: true };
 }

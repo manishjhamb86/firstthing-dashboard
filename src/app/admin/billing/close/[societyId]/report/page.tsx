@@ -7,7 +7,7 @@ import { defaultClosePeriod } from "@/lib/monthly-close";
 import { loadCloseRows } from "@/lib/monthly-close-loader";
 import { buildMonthlySnapshot, buildMonthlyTrace, loadCircuitReport, sameSnapshot, type SavingsReportSnapshot } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/report-data";
 import { MonthlySavingsSheet } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly-sheet";
-import { agreementTolerance } from "@/lib/agreement-tolerance";
+import { sheetAgreement } from "@/lib/agreement-tolerance";
 import { requireBillingReader } from "../../../access";
 import { validPeriod } from "../../close-ui";
 import { PublishMonthButton } from "./publish-month-button";
@@ -44,7 +44,7 @@ export default async function CloseReportPage({
         : null;
       const upToDate = latest ? sameSnapshot(latest.snapshot as unknown as SavingsReportSnapshot, snapshot) : false;
       const trace = await buildMonthlyTrace(report, period, snapshot);
-      return { circuit: c, snapshot, trace, tolerancePct: await agreementTolerance(c.id, period), publishedVersion: latest?.version ?? null, upToDate };
+      return { circuit: c, snapshot, trace, agreement: await sheetAgreement(c.id, period), publishedVersion: latest?.version ?? null, upToDate };
     }),
   );
   const list = sheets.filter((s): s is NonNullable<typeof s> => s !== null);
@@ -91,7 +91,7 @@ export default async function CloseReportPage({
                 )}
               </div>
               <div className="mx-auto max-w-[900px]">
-                <MonthlySavingsSheet s={s.snapshot} tolerancePct={s.tolerancePct} />
+                <MonthlySavingsSheet s={s.snapshot} {...s.agreement} />
                 <div className="mt-6">
                   <CalculationTrace trace={s.trace} />
                 </div>

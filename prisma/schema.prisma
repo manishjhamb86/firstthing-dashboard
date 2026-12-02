@@ -2305,6 +2305,8 @@ model ContractTermVersion {
   exclusions          Json?
   amcTerms            Json?           @map("amc_terms")
   spareStockCount     Int             @default(0) @map("spare_stock_count")
+  /// Charges added to FirsThing's fee (2026-12-02): [{ label, kind: "fixed" | "percent_of_fee", value }].
+  additionalCharges   Json            @default("[]") @map("additional_charges")
   // Per-circuit benchmark table this version bills against (CON-11).
   circuitBenchmarks   Json            @map("circuit_benchmarks")
 

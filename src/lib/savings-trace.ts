@@ -10,6 +10,7 @@
 // Where it recomputes something the report already states, it says so as a
 // CHECK and flags a disagreement rather than hiding it (INV-02).
 
+import { applyAdditionalCharges, type AdditionalCharge } from "@/lib/additional-charges";
 import {
   SAVINGS_BAND_META,
   comparableBaseline,
@@ -84,7 +85,7 @@ export type TraceInput = {
     savedValue: number;
   } | null;
   /** How the agreement sets FirsThing's fee, for the month (2026-12-02): a share of the saving, or a fixed amount. */
-  terms?: { pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null } | null;
+  terms?: { pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null; additionalCharges?: AdditionalCharge[] } | null;
   /** The released calculation's fee line for this circuit and month, when there is one. */
   releasedLine: {
     baselineKwhPerDay: number;
@@ -304,6 +305,16 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         note: `${inr(i.estimate.savedValue)} × ${f2(share)}% (the society keeps ${f2(t.societySharePct)}%)`,
         key: true,
       });
+    }
+    // Charges the agreement adds to the fee (DG charges and the like); none
+    // on record → no rows at all.
+    const extra = calculatedFee !== null && t.additionalCharges?.length ? applyAdditionalCharges(calculatedFee, t.additionalCharges) : null;
+    if (extra) {
+      for (const l of extra.lines) {
+        money.push({ label: l.label, value: inr(l.amount), note: l.kind === "fixed" ? "fixed monthly charge, per the agreement" : `${f2(l.value)}% of ${inr(calculatedFee!)}` });
+      }
+      money.push({ label: "Payable to FirsThing (calculated)", value: inr(extra.total), note: `${inr(calculatedFee!)} + ${inr(extra.charged)}`, key: true });
+      calculatedFee = extra.total;
     }
     if (calculatedFee !== null) {
       money.push({ label: "Kept by the society (calculated)", value: inr(i.estimate.savedValue - calculatedFee), note: `${inr(i.estimate.savedValue)} − ${inr(calculatedFee)}` });

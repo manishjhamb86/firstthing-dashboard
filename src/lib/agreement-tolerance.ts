@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { parseAdditionalCharges, type AdditionalCharge } from "@/lib/additional-charges";
 
 /**
  * The ± tolerance the circuit's agreement allows around its agreed saving,
@@ -19,7 +20,7 @@ export async function agreementTolerance(circuitId: string, month: string): Prom
 export async function agreementTerms(
   circuitId: string,
   month: string,
-): Promise<{ tolerancePct: number; pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null } | null> {
+): Promise<{ tolerancePct: number; pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null; additionalCharges: AdditionalCharge[] } | null> {
   const [y, m] = month.split("-").map(Number);
   if (!y || !m) return null;
   const monthEnd = new Date(Date.UTC(y, m, 1));
@@ -31,7 +32,7 @@ export async function agreementTerms(
           pipeline: {
             select: {
               contract: {
-                select: { versions: { where: { effectiveFrom: { lt: monthEnd } }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { tolerancePct: true, pricingModel: true, revenueSharePct: true, lumpSumMonthlyFee: true } } },
+                select: { versions: { where: { effectiveFrom: { lt: monthEnd } }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { tolerancePct: true, pricingModel: true, revenueSharePct: true, lumpSumMonthlyFee: true, additionalCharges: true } } },
               },
             },
           },
@@ -41,5 +42,11 @@ export async function agreementTerms(
   });
   const v = c?.siteSurvey?.pipeline?.contract?.versions[0];
   if (!v) return null;
-  return { tolerancePct: v.tolerancePct, pricingModel: v.pricingModel, societySharePct: v.revenueSharePct, lumpSumMonthlyFee: v.lumpSumMonthlyFee };
+  return { tolerancePct: v.tolerancePct, pricingModel: v.pricingModel, societySharePct: v.revenueSharePct, lumpSumMonthlyFee: v.lumpSumMonthlyFee, additionalCharges: parseAdditionalCharges(v.additionalCharges) };
+}
+
+/** What the monthly report sheet reads from the agreement: the tolerance and any additional charges. */
+export async function sheetAgreement(circuitId: string, month: string): Promise<{ tolerancePct: number | null; charges: AdditionalCharge[] }> {
+  const t = await agreementTerms(circuitId, month);
+  return { tolerancePct: t?.tolerancePct ?? null, charges: t?.additionalCharges ?? [] };
 }

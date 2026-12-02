@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { buildMonthlySnapshot, buildMonthlyTrace, loadCircuitReport, monthsWithData } from "../report-data";
 import { CalculationTrace } from "../calculation-trace";
 import { MonthlySavingsSheet } from "../monthly-sheet";
-import { agreementTolerance } from "@/lib/agreement-tolerance";
+import { sheetAgreement } from "@/lib/agreement-tolerance";
 import { PublishReportButton } from "./publish-button";
 import { PrintButton } from "../report-shared";
 import { BackButton } from "@/components/back-button";
@@ -157,7 +157,7 @@ export default async function MonthlyReportPage({
         <PrintButton />
       </div>
 
-      <MonthlySavingsSheet s={snapshot} tolerancePct={await agreementTolerance(circuitId, month)} />
+      <MonthlySavingsSheet s={snapshot} {...(await sheetAgreement(circuitId, month))} />
 
       {/* How each figure above was arrived at — for the team, not printed;
           below the report (2026-12-02, user-asked). */}

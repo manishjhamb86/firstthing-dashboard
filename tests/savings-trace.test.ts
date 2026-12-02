@@ -136,10 +136,11 @@ describe("buildSavingsTrace · bill stats recorded on the other basis", () => {
   it("is a note, not a problem, when the billed amount matches", () => {
     const est = { baselineKwhPerDayUsed: 29.76, demoLightCount: 62, totalLightCount: 740, daysInMonth: 30, unitElectricityRate: 6.3, baselineKwh: 10656, savedKwh: 6393.6, savedValue: 40279.68 };
     const bill = { baselineKwhPerDay: 28.79, savingsAgainst: "benchmark" as const, measuredSavingsPct: 67.7, benchmarkSavingsPct: 60, savedKwh: 6393.6, savedValue: 40279.68, amount: 20139.84, coverageDays: 25 };
-    const t = buildSavingsTrace(input({ basis: "theoretical", baselineAt: () => 29.76, theoreticalKwh: 29.76, estimate: est, releasedLine: bill, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null } }));
+    const t = buildSavingsTrace(input({ basis: "theoretical", baselineAt: () => 29.76, theoreticalKwh: 29.76, contractedBenchmarkPct: 60, estimate: est, releasedLine: bill, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null } }));
     const c = t.checks.find((x) => x.label.startsWith("Baseline: the bill vs"))!;
     expect(c.ok).toBe(true);
     expect(c.detail).toContain("amount matches");
     expect(t.checks.some((x) => x.label.startsWith("Measured saving"))).toBe(false);
+    expect(t.checks.find((x) => x.label.startsWith("Agreed saving"))?.detail).toBe("both 60.00%");
   });
 });

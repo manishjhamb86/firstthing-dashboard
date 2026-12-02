@@ -404,6 +404,16 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
           ? `${selected} is selected, and the bill's amount matches a calculation on it`
           : `${selected} is selected, but the bill's amount doesn't match a calculation on it — its stats were worked out against ${SAVINGS_AGAINST_META[r.savingsAgainst].noun} (${f2(r.baselineKwhPerDay)} kWh/day)`,
     });
+    // The bill is always calculated on the agreed saving, never the measured
+    // one (2026-12-02, user's rule) — so that is the figure compared.
+    if (i.contractedBenchmarkPct !== null) {
+      const d = Math.abs(r.benchmarkSavingsPct - i.contractedBenchmarkPct);
+      checks.push({
+        label: "Agreed saving: the bill vs this report",
+        ok: d < 0.005,
+        detail: d < 0.005 ? `both ${f2(r.benchmarkSavingsPct)}%` : `the bill was calculated on ${f2(r.benchmarkSavingsPct)}%, this report on ${f2(i.contractedBenchmarkPct)}%`,
+      });
+    }
   }
   return { basis: i.basis, steps, checks };
 }

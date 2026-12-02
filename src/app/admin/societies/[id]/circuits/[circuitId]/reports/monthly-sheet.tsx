@@ -18,8 +18,33 @@ function inr(n: number): string {
  * downloads is exactly what was published, never a figure that moved
  * afterwards (ADR-005).
  */
-export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
+/**
+ * Why the agreed saving is what the month is billed on (2026-12-02,
+ * user-asked): the measured figure against the agreement's ± tolerance.
+ * Under the band is the only case the agreement treats differently — beating
+ * the agreed figure is never billed above it (evaluateCompliance's rule).
+ */
+function agreedBasisNote(measured: number | null, agreed: number | null, tolerance: number | null): string | null {
+  if (measured === null || agreed === null) return null;
+  const m = `${measured.toFixed(1)}%`;
+  const a = benchmarkPct(agreed);
+  if (tolerance === null) return `Billed on the agreed ${a}; this month measured ${m}.`;
+  const t = Math.abs(tolerance);
+  const low = benchmarkPct(agreed - t);
+  const high = benchmarkPct(agreed + t);
+  const dev = measured - agreed;
+  if (dev < -t) {
+    return `This month measured ${m}, more than ${t}% below the agreed ${a} — outside the agreement's ±${t}% band (${low}–${high}), so the month is reviewed before it is billed.`;
+  }
+  if (dev > t) {
+    return `Billed on the agreed ${a}: this month measured ${m}, above the agreement's ±${t}% band (${low}–${high}). The agreement bills on the agreed figure, never above it.`;
+  }
+  return `Billed on the agreed ${a}: this month measured ${m}, within the agreement's ±${t}% of it (${low}–${high}), so the agreed figure stands.`;
+}
+
+export function MonthlySavingsSheet({ s, tolerancePct = null }: { s: SavingsReportSnapshot; tolerancePct?: number | null }) {
   const against = SAVINGS_AGAINST_META[s.savingsAgainst ?? "benchmark"];
+  const basisNote = agreedBasisNote(s.summary.savingsPct, s.benchmarkSavingsPct, tolerancePct);
   const excludedCount = s.days.filter((d) => d.excluded).length;
   const countedCount = s.days.length - excludedCount;
   const monthTitle = monthLabel(s.month);
@@ -57,7 +82,7 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
     <section className="report-result">
       <div className="shrink-0">
         <p className="lbl" style={{ color: "var(--info-fg)" }}>
-          Verified savings
+          Measured this month
         </p>
         <p className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
           <span className="num text-[46px] font-bold leading-none tracking-[-0.02em]">
@@ -70,6 +95,16 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
           )}
         </p>
       </div>
+      {/* Both figures side by side (2026-12-02, user-asked): what the meter
+          measured, and the agreed saving the month is billed on. */}
+      {s.benchmarkSavingsPct !== null && (
+        <div className="shrink-0">
+          <p className="lbl" style={{ color: "var(--info-fg)" }}>
+            Agreed saving
+          </p>
+          <p className="mt-1.5 num text-[46px] font-bold leading-none tracking-[-0.02em]">{benchmarkPct(s.benchmarkSavingsPct)}</p>
+        </div>
+      )}
       {/* Saved value: the demo's own frozen baseline and light count,
           extrapolated to the whole-society total at the latest benchmark
           (2026-10-12, user-specified) — independent of this month's actual
@@ -83,9 +118,14 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
           Saved this month
         </p>
         {s.fee ? (
-          <p className="mt-1.5 num text-[46px] font-bold leading-none tracking-[-0.02em]">
-            {inr(s.fee.savedValue)}
-          </p>
+          <>
+            <p className="mt-1.5 num text-[46px] font-bold leading-none tracking-[-0.02em]">
+              {inr(s.fee.savedValue)}
+            </p>
+            {s.benchmarkSavingsPct !== null && (
+              <p className="mt-1 text-xs text-[var(--text-subtle)]">at the agreed {benchmarkPct(s.benchmarkSavingsPct)}</p>
+            )}
+          </>
         ) : (
           <p className="mt-1.5 max-w-[220px] text-[12.5px] leading-relaxed text-[var(--text-subtle)]">
             Not billed yet — added once this month&rsquo;s bill is released.
@@ -131,6 +171,9 @@ export function MonthlySavingsSheet({ s }: { s: SavingsReportSnapshot }) {
             </>
           )}
       </p>
+      {basisNote && (
+        <p className="report-basis basis-full text-[13.5px] font-semibold leading-relaxed text-[var(--text)]">{basisNote}</p>
+      )}
     </section>
 
     {/* The facts that were run together in one sentence under the title. */}

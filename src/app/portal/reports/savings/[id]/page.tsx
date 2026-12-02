@@ -6,6 +6,7 @@ import { resolvePortalViewer } from "@/lib/portal-viewer";
 import { hasGrant } from "@/lib/portal-access";
 import { db } from "@/lib/db";
 import { BackButton } from "@/components/back-button";
+import { agreementTolerance } from "@/lib/agreement-tolerance";
 import { MonthlySavingsSheet } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/monthly-sheet";
 import type { SavingsReportSnapshot } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/report-data";
 import { PrintInspectionButton as PrintButton } from "@/app/portal/inspection/[id]/print-button";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const viewer = await resolvePortalViewer();
   if (!viewer?.societyId) return { title: "FirsThing" };
   const { id } = await params;
-  const r = await db.publishedSavingsReport.findFirst({ where: { id, societyId: viewer.societyId, voidedAt: null }, select: { snapshot: true } });
+  const r = await db.publishedSavingsReport.findFirst({ where: { id, societyId: viewer.societyId, voidedAt: null }, select: { snapshot: true, circuitId: true, period: true } });
   const s = r?.snapshot as { societyName?: string; month?: string } | undefined;
   return { title: reportTitle("Monthly savings report", s?.societyName, s?.month ? monthLabel(s.month) : null) };
 }
@@ -35,7 +36,7 @@ export default async function PortalSavingsReportPage({ params }: { params: Prom
 
   const report = await db.publishedSavingsReport.findFirst({
     where: { id, societyId: viewer.societyId, voidedAt: null },
-    select: { snapshot: true },
+    select: { snapshot: true, circuitId: true, period: true },
   });
   if (!report) notFound();
 
@@ -46,7 +47,7 @@ export default async function PortalSavingsReportPage({ params }: { params: Prom
         <div className="flex-1" />
         <PrintButton />
       </div>
-      <MonthlySavingsSheet s={report.snapshot as unknown as SavingsReportSnapshot} />
+      <MonthlySavingsSheet s={report.snapshot as unknown as SavingsReportSnapshot} tolerancePct={await agreementTolerance(report.circuitId, report.period)} />
     </div>
   );
 }

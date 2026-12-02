@@ -49,10 +49,49 @@ export type TraceCheck = {
   detail: string;
 };
 
+/**
+ * The four-step story the operator reads first (2026-12-02, designed): what
+ * the lights used before, which saving the month is billed on, what the whole
+ * installation saved, and how it is split. Every figure is one the full steps
+ * below also state.
+ */
+export type TraceOverview = {
+  before: { label: string; kwhPerDay: number | null; lights: number | null; other: { label: string; kwhPerDay: number | null } };
+  saving: {
+    measuredPct: number | null;
+    countedDays: number;
+    recordedDays: number;
+    averageKwh: number | null;
+    agreedPct: number | null;
+    tolerancePct: number | null;
+    side: "within" | "above" | "below" | null;
+  };
+  money: {
+    beforeKwhPerDay: number;
+    demoLights: number;
+    totalLights: number;
+    days: number;
+    monthKwh: number;
+    pct: number;
+    savedKwh: number;
+    rate: number;
+    savedValue: number;
+  } | null;
+  split: {
+    model: "revenue_share" | "lump_sum";
+    firsthingPct: number | null;
+    energy: { amount: number; firsthing: number; society: number };
+    charges: { label: string; kind: AdditionalCharge["kind"]; amount: number; firsthing: number; society: number }[];
+    total: { amount: number; firsthing: number; society: number };
+  } | null;
+  bill: { amount: number; matches: boolean | null } | null;
+};
+
 export type SavingsTrace = {
   basis: SavingsAgainst;
   steps: TraceStep[];
   checks: TraceCheck[];
+  overview?: TraceOverview;
 };
 
 export type TraceInput = {
@@ -85,7 +124,7 @@ export type TraceInput = {
     savedValue: number;
   } | null;
   /** How the agreement sets FirsThing's fee, for the month (2026-12-02): a share of the saving, or a fixed amount. */
-  terms?: { pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null; additionalCharges?: AdditionalCharge[] } | null;
+  terms?: { pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null; additionalCharges?: AdditionalCharge[]; tolerancePct?: number | null } | null;
   /** The released calculation's fee line for this circuit and month, when there is one. */
   releasedLine: {
     baselineKwhPerDay: number;
@@ -291,6 +330,8 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   // a share of the saved value, or the agreed fixed amount. The released
   // bill's figure follows as a comparison and a check.
   let calculatedFee: number | null = null;
+  let baseFee: number | null = null;
+  let extraSplit: ReturnType<typeof applyAdditionalCharges> | null = null;
   if (i.estimate && i.terms) {
     const t = i.terms;
     if (t.pricingModel === "lump_sum" && t.lumpSumMonthlyFee !== null) {
@@ -306,6 +347,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         key: true,
       });
     }
+    baseFee = calculatedFee;
     if (calculatedFee !== null) {
       money.push({ label: "Kept by the society (calculated)", value: inr(i.estimate.savedValue - calculatedFee), note: `${inr(i.estimate.savedValue)} − ${inr(calculatedFee)}` });
     }
@@ -330,6 +372,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         money.push({ label: "Kept by the society (total)", value: inr(kept + extra.toSociety), note: `${inr(kept)} + ${inr(extra.toSociety)}`, key: true });
       }
       calculatedFee = extra.total;
+      extraSplit = extra;
     }
   }
   if (i.releasedLine) {
@@ -407,15 +450,60 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
     // The bill is always calculated on the agreed saving, never the measured
     // one (2026-12-02, user's rule) — so that is the figure compared.
     if (i.contractedBenchmarkPct !== null) {
+      // A bill stores the agreed saving in force when it was released — often
+      // the demo's measured figure (60.0063%) before an exact agreed one (60%)
+      // was set. Under a twentieth of a point it is the same agreement.
       const d = Math.abs(r.benchmarkSavingsPct - i.contractedBenchmarkPct);
       checks.push({
         label: "Agreed saving: the bill vs this report",
-        ok: d < 0.005,
-        detail: d < 0.005 ? `both ${f2(r.benchmarkSavingsPct)}%` : `the bill was calculated on ${f2(r.benchmarkSavingsPct)}%, this report on ${f2(i.contractedBenchmarkPct)}%`,
+        ok: d < 0.05,
+        detail:
+          d < 0.0005
+            ? `both ${f2(r.benchmarkSavingsPct)}%`
+            : d < 0.05
+              ? `both ${f1(i.contractedBenchmarkPct)}% — the bill stored ${r.benchmarkSavingsPct.toFixed(4)}%, the figure in force when it was released`
+              : `the bill was calculated on ${f2(r.benchmarkSavingsPct)}%, this report on ${f2(i.contractedBenchmarkPct)}%`,
       });
     }
   }
-  return { basis: i.basis, steps, checks };
+  // ── The four-step overview ───────────────────────────────────────────────
+  const tol = i.terms?.tolerancePct ?? null;
+  const agreed = i.contractedBenchmarkPct;
+  const side =
+    recomputed === null || agreed === null || tol === null
+      ? null
+      : recomputed - agreed > Math.abs(tol)
+        ? "above"
+        : recomputed - agreed < -Math.abs(tol)
+          ? "below"
+          : "within";
+  const other = i.basis === "theoretical" ? { label: "Pre-installation baseline", kwhPerDay: i.benchmarkKwh } : { label: "Theoretical consumption", kwhPerDay: i.theoreticalKwh };
+  const e = i.estimate;
+  const firsthingPct = i.terms && i.terms.pricingModel !== "lump_sum" && i.terms.societySharePct !== null ? 100 - i.terms.societySharePct : null;
+  const overview: TraceOverview = {
+    before: { label: meta.label, kwhPerDay: e?.baselineKwhPerDayUsed ?? b0, lights: e?.demoLightCount ?? null, other },
+    saving: { measuredPct: recomputed, countedDays: counted.length, recordedDays: i.days.length, averageKwh: avg, agreedPct: agreed, tolerancePct: tol, side },
+    money:
+      e && agreed !== null
+        ? { beforeKwhPerDay: e.baselineKwhPerDayUsed, demoLights: e.demoLightCount, totalLights: e.totalLightCount, days: e.daysInMonth, monthKwh: e.baselineKwh, pct: agreed, savedKwh: e.savedKwh, rate: e.unitElectricityRate, savedValue: e.savedValue }
+        : null,
+    split:
+      e && baseFee !== null
+        ? {
+            model: i.terms?.pricingModel === "lump_sum" ? "lump_sum" : "revenue_share",
+            firsthingPct,
+            energy: { amount: e.savedValue, firsthing: baseFee, society: e.savedValue - baseFee },
+            charges: (extraSplit?.lines ?? []).map((l) => ({ label: l.label, kind: l.kind, amount: l.amount, firsthing: l.firsthing, society: l.society })),
+            total: {
+              amount: e.savedValue + (extraSplit?.lines ?? []).reduce((n, l) => n + l.society + l.firsthing, 0),
+              firsthing: extraSplit ? extraSplit.total : baseFee,
+              society: e.savedValue - baseFee + (extraSplit?.toSociety ?? 0),
+            },
+          }
+        : null,
+    bill: i.releasedLine ? { amount: i.releasedLine.amount, matches: calculatedFee === null ? null : Math.abs(calculatedFee - i.releasedLine.amount) < 2 } : null,
+  };
+  return { basis: i.basis, steps, checks, overview };
 }
 
 function lastDayOf(period: string): Date {

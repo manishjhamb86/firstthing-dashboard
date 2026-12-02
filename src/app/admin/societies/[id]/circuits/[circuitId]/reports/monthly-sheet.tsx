@@ -2,8 +2,7 @@ import { describeLights } from "@/lib/light-population";
 import { Letterhead } from "@/components/letterhead";
 import { monthLabel, shortDate } from "@/lib/format-date";
 import { SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
-import { StatusChip } from "@/components/ui";
-import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
+import { DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
 import type { SavingsReportSnapshot } from "./report-data";
 import { SAVINGS_AGAINST_META } from "@/lib/savings-baseline";
 import { splitBilledAmount, type AdditionalCharge } from "@/lib/additional-charges";
@@ -57,6 +56,11 @@ export function MonthlySavingsSheet({
   // Additional charges (DG and the like) are told after the main split, so
   // the society's share of the energy saving reads as the agreement says.
   const split = s.fee && charges.length > 0 ? splitBilledAmount(s.fee.amount, charges, firsthingSharePct) : null;
+  const measured = s.summary.savingsPct;
+  const band =
+    tolerancePct !== null && s.benchmarkSavingsPct !== null
+      ? { low: s.benchmarkSavingsPct - Math.abs(tolerancePct), high: s.benchmarkSavingsPct + Math.abs(tolerancePct), t: Math.abs(tolerancePct) }
+      : null;
   const against = SAVINGS_AGAINST_META[s.savingsAgainst ?? "benchmark"];
   const basisNote = agreedBasisNote(s.summary.savingsPct, s.benchmarkSavingsPct, tolerancePct);
   const excludedCount = s.days.filter((d) => d.excluded).length;
@@ -93,132 +97,96 @@ export function MonthlySavingsSheet({
 
     {/* The answer, first. It was the last paragraph on the page, at body
         size, after every row of the evidence it summarises. */}
-    <section className="report-result">
-      <div className="shrink-0">
-        <p className="lbl" style={{ color: "var(--info-fg)" }}>
-          Measured this month
-        </p>
-        <p className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
-          <span className="num text-[46px] font-bold leading-none tracking-[-0.02em]">
-            {s.summary.savingsPct === null ? "—" : pct(s.summary.savingsPct)}
-          </span>
-          {s.summary.band && (
-            <StatusChip tone={BAND_TONE[s.summary.band]}>
-              {SAVINGS_BAND_META[s.summary.band].label}
-            </StatusChip>
-          )}
-        </p>
-      </div>
-      {/* Both figures side by side (2026-12-02, user-asked): what the meter
-          measured, and the agreed saving the month is billed on. */}
-      {s.benchmarkSavingsPct !== null && (
-        <div className="shrink-0">
-          <p className="lbl" style={{ color: "var(--info-fg)" }}>
-            Agreed saving
-          </p>
-          <p className="mt-1.5 num text-[46px] font-bold leading-none tracking-[-0.02em]">{benchmarkPct(s.benchmarkSavingsPct)}</p>
-        </div>
-      )}
-      {/* Saved value: the demo's own frozen baseline and light count,
-          extrapolated to the whole-society total at the latest benchmark
-          (2026-10-12, user-specified) — independent of this month's actual
-          readings, so it stays the same every month unless the benchmark
-          itself is revised. `amount` (FirsThing's fee) still comes ONLY
-          from a released calculation's own fee line (INV-02, 2026-09-24) —
-          the real invoiced figure, never computed here. Absent a release,
-          states what will produce it rather than a blank or an invented rate. */}
-      <div className="shrink-0">
-        <p className="lbl" style={{ color: "var(--info-fg)" }}>
-          Saved this month
-        </p>
-        {s.fee ? (
-          <>
-            <p className="mt-1.5 num text-[46px] font-bold leading-none tracking-[-0.02em]">
-              {inr(s.fee.savedValue)}
-            </p>
+    {/* The answer, before the evidence (2026-12-02, redesigned on the
+        "Monthly report summary" canvas): what the meter measured beside the
+        agreed saving on one band, the month's money at the agreed figure,
+        and one sentence on why the agreed figure is what's billed. */}
+    <section className="report-result report-summary">
+      <div className="report-summary-grid">
+        <div className="report-summary-card">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="lbl">Measured this month</p>
+              <p className={`num mt-2 text-[38px] font-bold leading-none ${band && measured !== null && measured < band.low ? "text-[var(--warn-fg)]" : ""}`}>
+                {measured === null ? "—" : `${measured.toFixed(1)}%`}
+              </p>
+              <p className="mt-1.5 text-xs text-[var(--text-subtle)]">
+                from {countedCount} counted day{countedCount === 1 ? "" : "s"}
+              </p>
+            </div>
             {s.benchmarkSavingsPct !== null && (
-              <p className="mt-1 text-xs text-[var(--text-subtle)]">at the agreed {benchmarkPct(s.benchmarkSavingsPct)}</p>
+              <div>
+                <p className="lbl">Agreed saving</p>
+                <p className="num mt-2 text-[38px] font-bold leading-none text-[var(--accent)]">{benchmarkPct(s.benchmarkSavingsPct)}</p>
+                <p className="mt-1.5 text-xs text-[var(--text-subtle)]">what the month is billed on</p>
+              </div>
             )}
-          </>
-        ) : (
-          <p className="mt-1.5 max-w-[220px] text-[12.5px] leading-relaxed text-[var(--text-subtle)]">
-            Not billed yet — added once this month&rsquo;s bill is released.
-          </p>
-        )}
-      </div>
-      <p className="min-w-0 flex-1 basis-64 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
-        {monthTitle} averaged{" "}
-        <strong className="num text-[var(--text)]">
-          {s.summary.averageKwh?.toFixed(2) ?? "—"}
-        </strong>{" "}
-        kWh/day against the{" "}
-        <strong className="num text-[var(--text)]">{s.baselineKwhPerDay?.toFixed(2) ?? "—"}</strong>{" "}
-        kWh/day {against.noun}, over{" "}
-        <strong className="text-[var(--text)]">
-          {countedCount} counted day{countedCount === 1 ? "" : "s"}
-        </strong>
-        {s.benchmarkSavingsPct !== null && (
-          <>
-            {" "}
-            — against a contracted benchmark of{" "}
-            <strong className="num text-[var(--text)]">
-              {benchmarkPct(s.benchmarkSavingsPct)}
-            </strong>
-          </>
-        )}
-        .{" "}
-        {s.fee && (
-          <>
-            At the agreed {s.benchmarkSavingsPct !== null ? benchmarkPct(s.benchmarkSavingsPct) : "—"} benchmark,{" "}
-            {split ? (
-              <>
-                <strong className="num text-[var(--text)]">{inr(split.baseFee)}</strong> is FirsThing&rsquo;s fee and{" "}
-                <strong className="num text-[var(--text)]">{inr(s.fee.savedValue - split.baseFee)}</strong> is kept by the society.{" "}
-                {split.lines.map((l) => (
-                  <span key={l.label}>
-                    {l.kind === "shared" ? (
-                      <>
-                        {l.label}: <strong className="num text-[var(--text)]">{inr(l.amount)}</strong> extra cost this month, split at the agreement&rsquo;s share —{" "}
-                        <strong className="num text-[var(--text)]">{inr(l.firsthing)}</strong> to FirsThing and{" "}
-                        <strong className="num text-[var(--text)]">{inr(l.society)}</strong> saved by the society.{" "}
-                      </>
-                    ) : (
-                      <>
-                        {l.label}: <strong className="num text-[var(--text)]">{inr(l.amount)}</strong> to FirsThing.{" "}
-                      </>
-                    )}
-                  </span>
-                ))}
-                In all, <strong className="num text-[var(--text)]">{inr(s.fee.amount)}</strong> is payable to FirsThing
-                {split.toSociety > 0 && (
-                  <>
-                    {" "}and the society keeps <strong className="num text-[var(--text)]">{inr(s.fee.savedValue - split.baseFee + split.toSociety)}</strong>
-                  </>
-                )}
-                .
-              </>
-            ) : (
-              <>
-                <strong className="num text-[var(--text)]">{inr(s.fee.amount)}</strong> is FirsThing&rsquo;s fee and{" "}
-                <strong className="num text-[var(--text)]">{inr(s.fee.societyNet)}</strong> is kept by the society.
-              </>
-            )}
-          </>
-        )}
-        {s.summary.warn &&
-          s.summary.savingsPct !== null &&
-          s.summary.savingsPct < SAVINGS_WARN_BELOW && (
-            <>
-              {" "}
-              <strong className="text-[var(--text)]">
-                This month is below the {SAVINGS_WARN_BELOW}% the commercial model is built on.
-              </strong>
-            </>
+          </div>
+          {band && measured !== null && s.benchmarkSavingsPct !== null && (
+            <SummaryBand low={band.low} high={band.high} agreed={s.benchmarkSavingsPct} measured={measured} tolerance={band.t} />
           )}
-      </p>
+        </div>
+
+        <div className="report-summary-card">
+          <p className="lbl">
+            This month{s.benchmarkSavingsPct !== null ? `, at the agreed ${benchmarkPct(s.benchmarkSavingsPct)}` : ""}
+          </p>
+          {s.fee ? (
+            <dl className="mt-2.5 space-y-0">
+              <div className="report-summary-row">
+                <dt>Saved</dt>
+                <dd className="num text-[22px] font-bold">{inr(s.fee.savedValue)}</dd>
+              </div>
+              <div className="report-summary-row">
+                <dt>FirsThing&rsquo;s fee{firsthingSharePct !== null ? ` · ${Number(firsthingSharePct.toFixed(2))}%` : ""}</dt>
+                <dd className="num text-[15px] font-semibold">{inr(split ? split.baseFee : s.fee.amount)}</dd>
+              </div>
+              {split?.lines.map((l) => (
+                <div key={l.label} className="report-summary-row">
+                  <dt>
+                    {l.label} <span className="text-[var(--text-subtle)]">{l.kind === "shared" ? `· ${inr(l.amount)} extra cost, split` : "· to FirsThing"}</span>
+                  </dt>
+                  <dd className="num text-[15px] font-semibold">
+                    {l.kind === "shared" ? `${inr(l.firsthing)} / ${inr(l.society)}` : inr(l.amount)}
+                  </dd>
+                </div>
+              ))}
+              {split && (
+                <div className="report-summary-row">
+                  <dt>Payable to FirsThing</dt>
+                  <dd className="num text-[15px] font-semibold">{inr(s.fee.amount)}</dd>
+                </div>
+              )}
+              <div className="report-summary-row">
+                <dt className="font-semibold text-[var(--text)]">Society keeps</dt>
+                <dd className="num text-[19px] font-bold text-[var(--ok-fg)]">
+                  {inr(split ? s.fee.savedValue - split.baseFee + split.toSociety : s.fee.societyNet)}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-2.5 text-[13px] leading-relaxed text-[var(--text-subtle)]">
+              Not billed yet — the saving, FirsThing&rsquo;s fee and what the society keeps are added once this month&rsquo;s bill is released.
+            </p>
+          )}
+        </div>
+      </div>
+
       {basisNote && (
-        <p className="report-basis basis-full text-[13.5px] font-semibold leading-relaxed text-[var(--text)]">{basisNote}</p>
+        <p className={`report-basis report-summary-note ${band && measured !== null && measured < band.low ? "is-warn" : ""}`}>
+          {band && measured !== null && measured < band.low ? <SummaryWarn /> : <SummaryTick />}
+          <span>{basisNote}</span>
+        </p>
       )}
+
+      <p className="report-summary-foot">
+        {monthTitle} averaged <strong className="num">{s.summary.averageKwh?.toFixed(2) ?? "—"} kWh/day</strong> against the{" "}
+        <strong className="num">{s.baselineKwhPerDay?.toFixed(2) ?? "—"} kWh/day</strong> {against.noun}, over {countedCount} counted day
+        {countedCount === 1 ? "" : "s"}.
+        {s.summary.warn && measured !== null && measured < SAVINGS_WARN_BELOW && (
+          <> This month is below the {SAVINGS_WARN_BELOW}% the commercial model is built on.</>
+        )}
+      </p>
     </section>
 
     {/* The facts that were run together in one sentence under the title. */}
@@ -319,5 +287,52 @@ export function MonthlySavingsSheet({
     </footer>
   </article>
   </Letterhead>
+  );
+}
+
+/** The agreement's band, the agreed line and this month's dot, on one scale. */
+function SummaryBand({ low, high, agreed, measured, tolerance }: { low: number; high: number; agreed: number; measured: number; tolerance: number }) {
+  const w = high - low;
+  const min = Math.min(low - w / 2, measured - 1);
+  const max = Math.max(high + w / 2, measured + 1);
+  const at = (v: number) => `${((v - min) / (max - min)) * 100}%`;
+  const below = measured < low;
+  return (
+    <div className="mt-4">
+      <div className="relative h-7" aria-hidden="true">
+        <div className="absolute inset-x-0 top-3 h-1 rounded-full bg-[var(--border)]" />
+        <div className="report-band-zone absolute top-2 h-3 rounded-full" style={{ left: at(low), width: `calc(${at(high)} - ${at(low)})` }} />
+        <div className="absolute top-0.5 h-6 w-0.5 -translate-x-1/2 bg-[var(--accent)]" style={{ left: at(agreed) }} />
+        <div
+          className={`absolute top-[5px] size-[18px] -translate-x-1/2 rounded-full border-[3px] border-white shadow ${below ? "bg-[var(--warn-fg)]" : "bg-[var(--text)]"}`}
+          style={{ left: at(measured) }}
+        />
+      </div>
+      <div className="num relative h-4 text-[11px] text-[var(--text-subtle)]">
+        <span className="absolute -translate-x-1/2" style={{ left: at(low) }}>{benchmarkPct(low)}</span>
+        <span className="absolute -translate-x-1/2 text-[var(--accent)]" style={{ left: at(agreed) }}>agreed {benchmarkPct(agreed)}</span>
+        <span className="absolute -translate-x-1/2" style={{ left: at(high) }}>{benchmarkPct(high)}</span>
+      </div>
+      <p className="mt-1.5 text-xs text-[var(--text-subtle)]">Band: the agreement&rsquo;s ±{tolerance}%. Dot: this month{below ? " — below it" : measured > high ? " — above it" : ""}.</p>
+    </div>
+  );
+}
+
+function SummaryTick() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ok-fg)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <circle cx="12" cy="12" r="10" />
+      <path d="m8 12 3 3 5-6" />
+    </svg>
+  );
+}
+
+function SummaryWarn() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--warn-fg)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 7v6" />
+      <path d="M12 17h.01" />
+    </svg>
   );
 }

@@ -1577,6 +1577,107 @@ textarea.field {
   padding: 30px 32px 24px;
   border-bottom: 1px solid var(--border);
 }
+/* The redesigned summary (2026-12-02): two cards on the tinted band, a
+   one-line verdict, then the month's averages in a sentence. */
+.report-summary {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+.report-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.report-summary-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+.report-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+.report-summary-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.report-summary-row dd {
+  color: var(--text);
+  white-space: nowrap;
+}
+.report-summary-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--ok-bg);
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text);
+}
+.report-summary-note.is-warn {
+  border-color: var(--warn-bg);
+}
+.report-summary-foot {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.report-summary-foot strong {
+  color: var(--text);
+}
+.report-band-zone {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-fg);
+}
+@media (max-width: 760px) {
+  .report-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .report-summary-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .report-summary {
+    gap: 8px;
+  }
+  .report-summary-card {
+    border: 1px solid #999;
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .report-summary-card .text-\[38px\] {
+    font-size: 26px;
+  }
+  .report-summary-row {
+    padding: 3px 0;
+    font-size: 11px;
+  }
+  .report-summary-note {
+    padding: 6px 10px;
+    font-size: 11px;
+    border-color: #999;
+  }
+  .report-summary-foot {
+    font-size: 10.5px;
+  }
+}
+
 /* The answer, given before the evidence. */
 .report-result {
   display: flex;

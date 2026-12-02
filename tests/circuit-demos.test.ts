@@ -102,3 +102,14 @@ describe("an override", () => {
   });
 });
 
+
+import { baselineLightCount } from "@/lib/circuit-demos";
+describe("baselineLightCount", () => {
+  it("adds demos on different lights, not a rerun of the same lights", () => {
+    const d = (sequence: number, meteredLightCount: number, combine: "batch" | "rerun", rejected = false) => ({ sequence, meteredLightCount, combine, rejected });
+    expect(baselineLightCount([d(1, 100, "rerun"), d(2, 22, "batch")])).toBe(122);
+    expect(baselineLightCount([d(1, 63, "rerun"), d(2, 63, "rerun")])).toBe(63);
+    expect(baselineLightCount([d(1, 50, "rerun", true), d(2, 22, "batch")])).toBe(22);
+    expect(baselineLightCount([])).toBeNull();
+  });
+});

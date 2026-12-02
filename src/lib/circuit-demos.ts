@@ -189,3 +189,17 @@ export function deriveCircuitFigures(
   const benchmark = deriveBenchmark(measured, override);
   return { baseline, meteredLightCount, postAverage, perDemo, benchmark };
 }
+
+/**
+ * The lights the circuit's "before" figure was measured on (2026-12-02): the
+ * first counted demo, plus every later one on different lights (`batch`) — the
+ * same groups `deriveCircuitFigures` adds the baselines of. Uncapped by what
+ * was later replaced: kept fixtures were on the meter during the demo too.
+ */
+export function baselineLightCount(
+  demos: readonly { sequence: number; meteredLightCount: number; combine: "batch" | "rerun"; rejected: boolean; voided?: boolean }[],
+): number | null {
+  const live = demos.filter((d) => !d.rejected && !d.voided).sort((a, b) => a.sequence - b.sequence);
+  if (live.length === 0) return null;
+  return live.reduce((n, d, i) => (i === 0 || d.combine === "batch" ? n + d.meteredLightCount : n), 0);
+}

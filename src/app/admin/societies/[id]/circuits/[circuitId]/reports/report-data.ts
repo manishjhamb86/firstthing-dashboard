@@ -4,6 +4,7 @@
 // property the agreement print route (FEAT-029) was built on.
 
 import { db } from "@/lib/db";
+import { baselineLightCount } from "@/lib/circuit-demos";
 import { demoLightsInstalled, fullInstallSavingsEstimate, totalLights } from "@/lib/light-population";
 import { currentDemoOf } from "@/lib/circuit-figures";
 import { circuitMonitoringStart } from "@/lib/monitoring-projection";
@@ -310,7 +311,14 @@ export function monthlyEstimate(
 ) {
   const c = report.circuit;
   const unitRate = c.siteSurvey?.pipeline.contract?.versions[0]?.unitElectricityRate ?? null;
-  const demoLightCount = report.demo?.meteredLightCount ?? null;
+  // The lights the "before" figure was measured on: every demo the baseline
+  // adds up (the first, plus each one on different lights) — never one demo
+  // alone (2026-12-02, user-caught: Aditya Urban Casa divided its 122-light
+  // consumption by demo 2's own count).
+  const demoLightCount =
+    baselineLightCount(c.demos.map((d) => ({ sequence: d.sequence, meteredLightCount: d.meteredLightCount, combine: d.combine, rejected: d.rejected }))) ??
+    report.demo?.meteredLightCount ??
+    null;
   // The demo's own "before" figure, on the basis the circuit is measured against.
   const demoBefore = c.savingsAgainst === "theoretical" ? c.theoreticalBaseline : c.preInstallBaseline;
   const totalLightCount = totalLights(c.representedLightCount, report.demoLights);

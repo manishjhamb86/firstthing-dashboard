@@ -634,14 +634,14 @@ export async function setAdditionalCharges(
   }
   if (!reason.trim()) return { error: "Say why the charges are changing." };
   const clean = charges.map((c) => ({ label: c.label.trim(), kind: c.kind, value: Number(c.value) }));
-  const refusal = refuseAdditionalCharges(clean);
-  if (refusal) return { error: refusal };
   const contract = await db.contract.findUnique({
     where: { pipelineId },
-    select: { id: true, versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, version: true, additionalCharges: true } } },
+    select: { id: true, versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, version: true, additionalCharges: true, pricingModel: true, revenueSharePct: true } } },
   });
   const v = contract?.versions[0];
   if (!contract || !v) return { error: "There is no contract on record for this deal yet." };
+  const refusal = refuseAdditionalCharges(clean, { hasShare: v.pricingModel !== "lump_sum" && v.revenueSharePct !== null });
+  if (refusal) return { error: refusal };
   await db.$transaction(async (tx) => {
     await tx.contractTermVersion.update({ where: { id: v.id }, data: { additionalCharges: clean } });
     await logChange(tx, {

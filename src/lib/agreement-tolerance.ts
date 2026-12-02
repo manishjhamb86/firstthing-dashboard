@@ -46,7 +46,11 @@ export async function agreementTerms(
 }
 
 /** What the monthly report sheet reads from the agreement: the tolerance and any additional charges. */
-export async function sheetAgreement(circuitId: string, month: string): Promise<{ tolerancePct: number | null; charges: AdditionalCharge[] }> {
+export async function sheetAgreement(
+  circuitId: string,
+  month: string,
+): Promise<{ tolerancePct: number | null; charges: AdditionalCharge[]; firsthingSharePct: number | null }> {
   const t = await agreementTerms(circuitId, month);
-  return { tolerancePct: t?.tolerancePct ?? null, charges: t?.additionalCharges ?? [] };
+  const share = t && t.pricingModel !== "lump_sum" && t.societySharePct !== null ? 100 - t.societySharePct : null;
+  return { tolerancePct: t?.tolerancePct ?? null, charges: t?.additionalCharges ?? [], firsthingSharePct: share };
 }

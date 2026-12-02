@@ -303,7 +303,10 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                       <dt className="lbl">Additional charges</dt>
                       <dd className="num">
                         {parseAdditionalCharges(currentTerms.additionalCharges)
-                          .map((c) => `${c.label}: ${c.kind === "fixed" ? `₹${c.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/month` : `${c.value}% of FirsThing's fee`}`)
+                          .map((c) => {
+                            const amt = `₹${c.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                            return `${c.label}: ${c.kind === "shared" ? `${amt}/month extra cost, split at the share` : c.kind === "fixed" ? `${amt}/month to FirsThing` : `${c.value}% of FirsThing's fee`}`;
+                          })
                           .join(" · ")}
                       </dd>
                     </div>

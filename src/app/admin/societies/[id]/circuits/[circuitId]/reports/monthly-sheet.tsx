@@ -6,7 +6,7 @@ import { StatusChip } from "@/components/ui";
 import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
 import type { SavingsReportSnapshot } from "./report-data";
 import { SAVINGS_AGAINST_META } from "@/lib/savings-baseline";
-import type { AdditionalCharge } from "@/lib/additional-charges";
+import { splitBilledAmount, type AdditionalCharge } from "@/lib/additional-charges";
 
 function inr(n: number): string {
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -43,7 +43,20 @@ function agreedBasisNote(measured: number | null, agreed: number | null, toleran
   return `Billed on the agreed ${a}: this month measured ${m}, within the agreement's ±${t}% of it (${low}–${high}), so the agreed figure stands.`;
 }
 
-export function MonthlySavingsSheet({ s, tolerancePct = null, charges = [] }: { s: SavingsReportSnapshot; tolerancePct?: number | null; charges?: AdditionalCharge[] }) {
+export function MonthlySavingsSheet({
+  s,
+  tolerancePct = null,
+  charges = [],
+  firsthingSharePct = null,
+}: {
+  s: SavingsReportSnapshot;
+  tolerancePct?: number | null;
+  charges?: AdditionalCharge[];
+  firsthingSharePct?: number | null;
+}) {
+  // Additional charges (DG and the like) are told after the main split, so
+  // the society's share of the energy saving reads as the agreement says.
+  const split = s.fee && charges.length > 0 ? splitBilledAmount(s.fee.amount, charges, firsthingSharePct) : null;
   const against = SAVINGS_AGAINST_META[s.savingsAgainst ?? "benchmark"];
   const basisNote = agreedBasisNote(s.summary.savingsPct, s.benchmarkSavingsPct, tolerancePct);
   const excludedCount = s.days.filter((d) => d.excluded).length;
@@ -157,12 +170,39 @@ export function MonthlySavingsSheet({ s, tolerancePct = null, charges = [] }: { 
         {s.fee && (
           <>
             At the agreed {s.benchmarkSavingsPct !== null ? benchmarkPct(s.benchmarkSavingsPct) : "—"} benchmark,{" "}
-            <strong className="num text-[var(--text)]">{inr(s.fee.amount)}</strong> is FirsThing&rsquo;s fee
-            {charges.length > 0 && (
-              <> (including {charges.map((c) => (c.kind === "fixed" ? `${c.label} ${inr(c.value)}` : `${c.label} at ${c.value}% of FirsThing's share`)).join(", ")})</>
-            )}{" "}
-            and{" "}
-            <strong className="num text-[var(--text)]">{inr(s.fee.societyNet)}</strong> is kept by the society.
+            {split ? (
+              <>
+                <strong className="num text-[var(--text)]">{inr(split.baseFee)}</strong> is FirsThing&rsquo;s fee and{" "}
+                <strong className="num text-[var(--text)]">{inr(s.fee.savedValue - split.baseFee)}</strong> is kept by the society.{" "}
+                {split.lines.map((l) => (
+                  <span key={l.label}>
+                    {l.kind === "shared" ? (
+                      <>
+                        {l.label}: <strong className="num text-[var(--text)]">{inr(l.amount)}</strong> extra cost this month, split at the agreement&rsquo;s share —{" "}
+                        <strong className="num text-[var(--text)]">{inr(l.firsthing)}</strong> to FirsThing and{" "}
+                        <strong className="num text-[var(--text)]">{inr(l.society)}</strong> saved by the society.{" "}
+                      </>
+                    ) : (
+                      <>
+                        {l.label}: <strong className="num text-[var(--text)]">{inr(l.amount)}</strong> to FirsThing.{" "}
+                      </>
+                    )}
+                  </span>
+                ))}
+                In all, <strong className="num text-[var(--text)]">{inr(s.fee.amount)}</strong> is payable to FirsThing
+                {split.toSociety > 0 && (
+                  <>
+                    {" "}and the society keeps <strong className="num text-[var(--text)]">{inr(s.fee.savedValue - split.baseFee + split.toSociety)}</strong>
+                  </>
+                )}
+                .
+              </>
+            ) : (
+              <>
+                <strong className="num text-[var(--text)]">{inr(s.fee.amount)}</strong> is FirsThing&rsquo;s fee and{" "}
+                <strong className="num text-[var(--text)]">{inr(s.fee.societyNet)}</strong> is kept by the society.
+              </>
+            )}
           </>
         )}
         {s.summary.warn &&

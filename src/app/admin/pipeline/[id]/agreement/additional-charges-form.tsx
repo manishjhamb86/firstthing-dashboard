@@ -42,7 +42,7 @@ export function AdditionalChargesForm({ pipelineId, charges }: { pipelineId: str
           }}
         >
           <p className="text-[13px] text-[var(--text-muted)]">
-            Added to FirsThing&apos;s fee each month — a fixed amount, or a percentage of FirsThing&apos;s calculated share. Bills already released stay as they are.
+            Worked out after the main saving split, so the society&apos;s share of the energy saving is unchanged. DG charges are an extra cost a month split at the agreement&apos;s share: ₹1,120 at 50/50 is ₹560 to FirsThing and ₹560 saved by the society. Bills already released stay as they are.
           </p>
           {rows.length === 0 && <p className="text-sm text-[var(--text-muted)]">No additional charges.</p>}
           {rows.map((r, i) => (
@@ -52,17 +52,18 @@ export function AdditionalChargesForm({ pipelineId, charges }: { pipelineId: str
               </Field>
               <Field label="Charged as" htmlFor={`ac-k-${i}`}>
                 <select id={`ac-k-${i}`} className="field" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as Row["kind"] })}>
-                  <option value="fixed">Fixed amount a month (₹)</option>
-                  <option value="percent_of_fee">% of FirsThing&apos;s fee</option>
+                  <option value="shared">Extra cost a month, split at the agreement&apos;s share (₹)</option>
+                  <option value="fixed">Fixed amount a month, to FirsThing only (₹)</option>
+                  <option value="percent_of_fee">% of FirsThing&apos;s fee, to FirsThing only</option>
                 </select>
               </Field>
-              <Field label={r.kind === "fixed" ? "Amount (₹)" : "Percentage"} htmlFor={`ac-v-${i}`}>
+              <Field label={r.kind === "percent_of_fee" ? "Percentage" : "Amount (₹)"} htmlFor={`ac-v-${i}`}>
                 <input id={`ac-v-${i}`} className="field" type="number" min={0} step="0.01" value={r.value} onChange={(e) => set(i, { value: e.target.value })} />
               </Field>
               <button type="button" className="btn-ghost btn-sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button>
             </div>
           ))}
-          <button type="button" className="btn-secondary btn-sm" onClick={() => setRows([...rows, { label: "", kind: "fixed", value: "" }])}>+ Add a charge</button>
+          <button type="button" className="btn-secondary btn-sm" onClick={() => setRows([...rows, { label: "", kind: "shared", value: "" }])}>+ Add a charge</button>
           <Field label="Why" htmlFor="ac-reason">
             <input id="ac-reason" className="field" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="As per the signed agreement" />
           </Field>

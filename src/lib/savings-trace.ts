@@ -306,18 +306,30 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         key: true,
       });
     }
-    // Charges the agreement adds to the fee (DG charges and the like); none
-    // on record → no rows at all.
-    const extra = calculatedFee !== null && t.additionalCharges?.length ? applyAdditionalCharges(calculatedFee, t.additionalCharges) : null;
-    if (extra) {
-      for (const l of extra.lines) {
-        money.push({ label: l.label, value: inr(l.amount), note: l.kind === "fixed" ? "fixed monthly charge, per the agreement" : `${f2(l.value)}% of ${inr(calculatedFee!)}` });
-      }
-      money.push({ label: "Payable to FirsThing (calculated)", value: inr(extra.total), note: `${inr(calculatedFee!)} + ${inr(extra.charged)}`, key: true });
-      calculatedFee = extra.total;
-    }
     if (calculatedFee !== null) {
       money.push({ label: "Kept by the society (calculated)", value: inr(i.estimate.savedValue - calculatedFee), note: `${inr(i.estimate.savedValue)} − ${inr(calculatedFee)}` });
+    }
+    // Additional charges (DG charges and the like) — worked out after the
+    // main split, never inside it, so the society's share of the energy
+    // saving stays what the agreement says. None on record → no rows.
+    const firsthingShare = t.pricingModel === "lump_sum" || t.societySharePct === null ? null : 100 - t.societySharePct;
+    const extra = calculatedFee !== null && t.additionalCharges?.length ? applyAdditionalCharges(calculatedFee, t.additionalCharges, firsthingShare) : null;
+    if (extra && calculatedFee !== null) {
+      for (const l of extra.lines) {
+        if (l.kind === "shared") {
+          money.push({ label: `${l.label} — extra cost per month`, value: inr(l.amount), note: "split at the agreement's share, after the saving above" });
+          money.push({ label: `· FirsThing's share (${f2(firsthingShare ?? 0)}%)`, value: inr(l.firsthing), note: `${inr(l.amount)} × ${f2(firsthingShare ?? 0)}%` });
+          money.push({ label: "· Saved by the society", value: inr(l.society), note: `${inr(l.amount)} − ${inr(l.firsthing)}` });
+        } else {
+          money.push({ label: l.label, value: inr(l.amount), note: l.kind === "fixed" ? "fixed monthly charge to FirsThing, per the agreement" : `${f2(l.value)}% of ${inr(calculatedFee)}, to FirsThing` });
+        }
+      }
+      const kept = i.estimate.savedValue - calculatedFee;
+      money.push({ label: "Payable to FirsThing (total)", value: inr(extra.total), note: `${inr(calculatedFee)} + ${inr(extra.toFirsthing)}`, key: true });
+      if (extra.toSociety > 0) {
+        money.push({ label: "Kept by the society (total)", value: inr(kept + extra.toSociety), note: `${inr(kept)} + ${inr(extra.toSociety)}`, key: true });
+      }
+      calculatedFee = extra.total;
     }
   }
   if (i.releasedLine) {
@@ -376,26 +388,36 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   }
   if (i.releasedLine) {
     const r = i.releasedLine;
-    const bd = b0 === null ? null : Math.abs(r.baselineKwhPerDay - b0);
+    // Compared against what is SELECTED for the circuit (2026-12-02, user's
+    // rule). The bill stores the stats worked out when it was released; when
+    // they were measured against the other figure, they are restated on the
+    // selected one before comparing.
+    const amountMatches = calculatedFee !== null && Math.abs(calculatedFee - r.amount) < 2;
+    const sameBasis = r.savingsAgainst === i.basis && (b0 === null || Math.abs(r.baselineKwhPerDay - b0) < 0.005);
+    const selected = `${meta.noun}${b0 === null ? "" : ` (${f2(b0)} kWh/day)`}`;
     checks.push({
-      label: "Baseline: released bill vs this report",
-      ok: r.savingsAgainst === i.basis && (bd === null || bd < 0.005),
-      detail:
-        r.savingsAgainst !== i.basis
-          ? `billed against ${SAVINGS_AGAINST_META[r.savingsAgainst].noun} (${f2(r.baselineKwhPerDay)} kWh/day); the circuit is now set to ${meta.noun}`
-          : bd === null || bd < 0.005
-            ? `both ${f2(r.baselineKwhPerDay)} kWh/day, ${SAVINGS_AGAINST_META[r.savingsAgainst].noun}`
-            : `billed on ${f2(r.baselineKwhPerDay)} kWh/day, report uses ${f2(b0)} kWh/day`,
+      label: "Baseline: the bill vs what's selected for this circuit",
+      ok: sameBasis || amountMatches,
+      detail: sameBasis
+        ? `both ${selected}`
+        : amountMatches
+          ? `${selected} is selected, and the bill's amount matches a calculation on it`
+          : `${selected} is selected, but the bill's amount doesn't match a calculation on it — its stats were worked out against ${SAVINGS_AGAINST_META[r.savingsAgainst].noun} (${f2(r.baselineKwhPerDay)} kWh/day)`,
     });
-    if (recomputed !== null) {
-      const d = Math.abs(r.measuredSavingsPct - recomputed);
+    if (recomputed !== null && b0 !== null && b0 > 0) {
+      // The bill's own average day, from the figure it was measured on, then
+      // its saving on the selected figure.
+      const billAvg = r.baselineKwhPerDay * (1 - r.measuredSavingsPct / 100);
+      const billOnSelected = sameBasis ? r.measuredSavingsPct : ((b0 - billAvg) / b0) * 100;
+      const d = Math.abs(billOnSelected - recomputed);
+      const restated = sameBasis ? "" : ` (stored as ${f2(r.measuredSavingsPct)}% against ${f2(r.baselineKwhPerDay)} kWh/day; ${f2(billOnSelected)}% on the selected ${f2(b0)})`;
       checks.push({
-        label: "Savings %: released bill vs this report",
+        label: "Measured saving: the bill vs this report, on the selected figure",
         ok: d < 0.5,
         detail:
           d < 0.5
-            ? `bill ${f2(r.measuredSavingsPct)}% · report ${f2(recomputed)}%`
-            : `bill ${f2(r.measuredSavingsPct)}% over ${num(r.coverageDays)} days, report ${f2(recomputed)}% over ${num(counted.length)} days — a different day set, baseline or exclusion`,
+            ? `bill ${f2(billOnSelected)}% over ${num(r.coverageDays)} days · report ${f2(recomputed)}% over ${num(counted.length)} days${restated}`
+            : `bill ${f2(billOnSelected)}% over ${num(r.coverageDays)} days, report ${f2(recomputed)}% over ${num(counted.length)} days${restated} — the bill was worked out on a different set of days`,
       });
     }
   }

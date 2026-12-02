@@ -84,9 +84,9 @@ describe("buildSavingsTrace", () => {
     const t = buildSavingsTrace(
       input({ releasedLine: { baselineKwhPerDay: 40, savingsAgainst: "theoretical", measuredSavingsPct: 68, benchmarkSavingsPct: 62.06, savedKwh: 1, savedValue: 1, amount: 1, coverageDays: 30 } }),
     );
-    const c = t.checks.find((x) => x.label.startsWith("Baseline: released bill"))!;
+    const c = t.checks.find((x) => x.label.startsWith("Baseline: the bill vs"))!;
     expect(c.ok).toBe(false);
-    expect(c.detail).toContain("billed against theoretical consumption");
+    expect(c.detail).toContain("worked out against theoretical consumption");
   });
 
   it("traces the rupee figure from lights to rupees", () => {
@@ -115,14 +115,32 @@ describe("buildSavingsTrace · additional charges", () => {
   const est = { baselineKwhPerDayUsed: 35.56, demoLightCount: 76, totalLightCount: 1180, daysInMonth: 30, unitElectricityRate: 6.3, baselineKwh: 16565.18, savedKwh: 6393.6, savedValue: 40279.68 };
   const bill = { baselineKwhPerDay: 35.56, savingsAgainst: "benchmark" as const, measuredSavingsPct: 60, benchmarkSavingsPct: 60, savedKwh: 6393.6, savedValue: 40279.68, amount: 20699.84, coverageDays: 30 };
   it("adds a DG charge to the fee and checks the total against the bill", () => {
-    const t = buildSavingsTrace(input({ estimate: est, releasedLine: bill, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null, additionalCharges: [{ label: "DG charges", kind: "fixed", value: 560 }] } }));
+    const t = buildSavingsTrace(input({ estimate: est, releasedLine: bill, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null, additionalCharges: [{ label: "DG charges", kind: "shared", value: 1120 }] } }));
     const rows = step(t, "money").rows;
-    expect(rows.find((r) => r.label === "DG charges")?.value).toBe("₹560.00");
-    expect(rows.find((r) => r.label.startsWith("Payable to FirsThing"))?.value).toBe("₹20,699.84");
+    // The main split is untouched: the society keeps its 50% of the energy saving.
+    expect(rows.find((r) => r.label === "Kept by the society (calculated)")?.value).toBe("₹20,139.84");
+    expect(rows.find((r) => r.label.startsWith("DG charges"))?.value).toBe("₹1,120.00");
+    expect(rows.find((r) => r.label.startsWith("· FirsThing's share"))?.value).toBe("₹560.00");
+    expect(rows.find((r) => r.label === "· Saved by the society")?.value).toBe("₹560.00");
+    expect(rows.find((r) => r.label === "Payable to FirsThing (total)")?.value).toBe("₹20,699.84");
+    expect(rows.find((r) => r.label === "Kept by the society (total)")?.value).toBe("₹20,699.84");
     expect(t.checks.find((c) => c.label.startsWith("FirsThing's fee"))?.ok).toBe(true);
   });
   it("shows no charge rows when none are on record", () => {
     const t = buildSavingsTrace(input({ estimate: est, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null, additionalCharges: [] } }));
     expect(step(t, "money").rows.some((r) => r.label.startsWith("Payable to FirsThing"))).toBe(false);
+  });
+});
+
+describe("buildSavingsTrace · bill stats recorded on the other basis", () => {
+  it("is a note, not a problem, when the billed amount matches", () => {
+    const est = { baselineKwhPerDayUsed: 29.76, demoLightCount: 62, totalLightCount: 740, daysInMonth: 30, unitElectricityRate: 6.3, baselineKwh: 10656, savedKwh: 6393.6, savedValue: 40279.68 };
+    const bill = { baselineKwhPerDay: 28.79, savingsAgainst: "benchmark" as const, measuredSavingsPct: 67.7, benchmarkSavingsPct: 60, savedKwh: 6393.6, savedValue: 40279.68, amount: 20139.84, coverageDays: 25 };
+    const t = buildSavingsTrace(input({ basis: "theoretical", baselineAt: () => 29.76, theoreticalKwh: 29.76, estimate: est, releasedLine: bill, terms: { pricingModel: "revenue_share", societySharePct: 50, lumpSumMonthlyFee: null } }));
+    const c = t.checks.find((x) => x.label.startsWith("Baseline: the bill vs"))!;
+    expect(c.ok).toBe(true);
+    expect(c.detail).toContain("amount matches");
+    const m = t.checks.find((x) => x.label.startsWith("Measured saving"))!;
+    expect(m.detail).toContain("on the selected 29.76");
   });
 });

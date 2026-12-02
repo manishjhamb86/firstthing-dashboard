@@ -124,37 +124,42 @@ export default async function MonthlyReportPage({
     <div className="print-doc mx-auto max-w-[900px] p-4 sm:p-8">
       {/* One toolbar. Back, the month, and the one action — a printed page
           never carries any of it (.no-print). */}
-      <div className="no-print mb-5 flex flex-wrap items-center gap-3">
-        <BackButton fallbackHref={circuitHref} />
-        <div className="flex-1" />
-        {months.length > 1 && (
-          <>
-            <span className="lbl" style={{ display: "inline" }}>
-              Month
-            </span>
-            <nav className="seg" aria-label="Report month">
-              {months.map((m) => (
-                <Link
-                  key={m}
-                  href={`?month=${m}`}
-                  className={m === month ? "on" : undefined}
-                  aria-current={m === month ? "page" : undefined}
-                >
-                  {multiYear ? `${shortMonth(m)} ${m.slice(2, 4)}` : shortMonth(m)}
-                </Link>
-              ))}
-            </nav>
-          </>
-        )}
-        <PublishReportButton
-          circuitId={circuitId}
-          month={month}
-          publishedId={published?.id ?? null}
-          publishedVersion={published?.version ?? null}
-          publishedAt={published?.publishedAt.toISOString() ?? null}
-          hasFee={snapshot.fee !== null}
-        />
-        <PrintButton />
+      {/* Two fixed rows (2026-12-03, user-caught: the toolbar re-wrapped
+          differently every month): Back and the month on the first, the two
+          actions on the second, top-aligned so the publish status line under
+          its button never moves Print. */}
+      <div className="no-print mb-5 space-y-3">
+        <div className="flex items-center gap-3">
+          <BackButton fallbackHref={circuitHref} />
+          {months.length > 1 && (
+            <div className="ml-auto flex min-w-0 items-center gap-3">
+              <span className="lbl hidden sm:inline">Month</span>
+              <nav className="seg" aria-label="Report month">
+                {months.map((m) => (
+                  <Link
+                    key={m}
+                    href={`?month=${m}`}
+                    className={m === month ? "on" : undefined}
+                    aria-current={m === month ? "page" : undefined}
+                  >
+                    {multiYear ? `${shortMonth(m)} ${m.slice(2, 4)}` : shortMonth(m)}
+                  </Link>
+                ))}
+              </nav>
+            </div>
+          )}
+        </div>
+        <div className="flex min-h-[84px] items-start justify-end gap-3">
+          <PublishReportButton
+            circuitId={circuitId}
+            month={month}
+            publishedId={published?.id ?? null}
+            publishedVersion={published?.version ?? null}
+            publishedAt={published?.publishedAt.toISOString() ?? null}
+            hasFee={snapshot.fee !== null}
+          />
+          <PrintButton />
+        </div>
       </div>
 
       <MonthlySavingsSheet s={snapshot} {...(await sheetAgreement(circuitId, month))} />

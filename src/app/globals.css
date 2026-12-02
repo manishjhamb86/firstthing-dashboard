@@ -1579,10 +1579,28 @@ textarea.field {
 }
 /* The redesigned summary (2026-12-02): two cards on the tinted band, a
    one-line verdict, then the month's averages in a sentence. */
-.report-summary {
+.report-result.report-summary {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 16px;
+}
+.report-summary-grid {
+  width: 100%;
+}
+/* Fixed spaces, so nothing below moves from month to month. */
+.report-summary-fixed {
+  min-height: 3lh;
+}
+.report-summary-note {
+  min-height: calc(2lh + 24px);
+}
+.report-summary-foot {
+  min-height: 2lh;
+}
+.report-period {
+  width: 220px;
+  text-align: right;
 }
 .report-summary-grid {
   display: grid;
@@ -1653,7 +1671,7 @@ textarea.field {
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 10px;
   }
-  .report-summary {
+  .report-result.report-summary {
     gap: 8px;
   }
   .report-summary-card {

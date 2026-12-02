@@ -138,55 +138,59 @@ export function MonthlySavingsSheet({
           <p className="lbl">
             This month{s.benchmarkSavingsPct !== null ? `, at the agreed ${benchmarkPct(s.benchmarkSavingsPct)}` : ""}
           </p>
-          {s.fee ? (
-            <dl className="mt-2.5 space-y-0">
-              <div className="report-summary-row">
-                <dt>Saved</dt>
-                <dd className="num text-[22px] font-bold">{inr(s.fee.savedValue)}</dd>
-              </div>
-              <div className="report-summary-row">
-                <dt>FirsThing&rsquo;s fee{firsthingSharePct !== null ? ` · ${Number(firsthingSharePct.toFixed(2))}%` : ""}</dt>
-                <dd className="num text-[15px] font-semibold">{inr(split ? split.baseFee : s.fee.amount)}</dd>
-              </div>
-              {split?.lines.map((l) => (
-                <div key={l.label} className="report-summary-row">
+          {/* The same rows every month, in the same places (2026-12-03, the
+              user's rule: every content has its fixed space and location) —
+              "—" until the month's bill is released. */}
+          <dl className="mt-2.5 space-y-0">
+            <div className="report-summary-row">
+              <dt>Saved</dt>
+              <dd className="num text-[22px] font-bold">{s.fee ? inr(s.fee.savedValue) : "—"}</dd>
+            </div>
+            <div className="report-summary-row">
+              <dt>FirsThing&rsquo;s fee{firsthingSharePct !== null ? ` · ${Number(firsthingSharePct.toFixed(2))}%` : ""}</dt>
+              <dd className="num text-[15px] font-semibold">{s.fee ? inr(split ? split.baseFee : s.fee.amount) : "—"}</dd>
+            </div>
+            {charges.map((c) => {
+              const l = split?.lines.find((x) => x.label === c.label);
+              return (
+                <div key={c.label} className="report-summary-row">
                   <dt>
-                    {l.label} <span className="text-[var(--text-subtle)]">{l.kind === "shared" ? `· ${inr(l.amount)} extra cost, split` : "· to FirsThing"}</span>
+                    {c.label} <span className="text-[var(--text-subtle)]">{c.kind === "shared" ? `· ${inr(c.value)} extra cost, split` : "· to FirsThing"}</span>
                   </dt>
-                  <dd className="num text-[15px] font-semibold">
-                    {l.kind === "shared" ? `${inr(l.firsthing)} / ${inr(l.society)}` : inr(l.amount)}
-                  </dd>
+                  <dd className="num text-[15px] font-semibold">{l ? (l.kind === "shared" ? `${inr(l.firsthing)} / ${inr(l.society)}` : inr(l.amount)) : "—"}</dd>
                 </div>
-              ))}
-              {split && (
-                <div className="report-summary-row">
-                  <dt>Payable to FirsThing</dt>
-                  <dd className="num text-[15px] font-semibold">{inr(s.fee.amount)}</dd>
-                </div>
-              )}
+              );
+            })}
+            {charges.length > 0 && (
               <div className="report-summary-row">
-                <dt className="font-semibold text-[var(--text)]">Society keeps</dt>
-                <dd className="num text-[19px] font-bold text-[var(--ok-fg)]">
-                  {inr(split ? s.fee.savedValue - split.baseFee + split.toSociety : s.fee.societyNet)}
-                </dd>
+                <dt>Payable to FirsThing</dt>
+                <dd className="num text-[15px] font-semibold">{s.fee ? inr(s.fee.amount) : "—"}</dd>
               </div>
-            </dl>
-          ) : null}
-          {s.fee && thirtyDayNote && <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">{thirtyDayNote}</p>}
-          {s.fee ? null : (
-            <p className="mt-2.5 text-[13px] leading-relaxed text-[var(--text-subtle)]">
-              Not billed yet — the saving, FirsThing&rsquo;s fee and what the society keeps are added once this month&rsquo;s bill is released.
-            </p>
-          )}
+            )}
+            <div className="report-summary-row">
+              <dt className="font-semibold text-[var(--text)]">Society keeps</dt>
+              <dd className="num text-[19px] font-bold text-[var(--ok-fg)]">
+                {s.fee ? inr(split ? s.fee.savedValue - split.baseFee + split.toSociety : s.fee.societyNet) : "—"}
+              </dd>
+            </div>
+          </dl>
+          <p className="report-summary-fixed mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
+            {!s.fee
+              ? "Not billed yet — these are added once this month's bill is released."
+              : (thirtyDayNote ?? `${monthLabel(s.month).split(" ")[0]} has ${daysInMonth} days — a standard billing month; FirsThing's fee is always for 30 days.`)}
+          </p>
         </div>
       </div>
 
-      {basisNote && (
-        <p className={`report-basis report-summary-note ${band && measured !== null && measured < band.low ? "is-warn" : ""}`}>
-          {band && measured !== null && measured < band.low ? <SummaryWarn /> : <SummaryTick />}
-          <span>{basisNote}</span>
-        </p>
-      )}
+      <p className={`report-basis report-summary-note ${band && measured !== null && measured < band.low ? "is-warn" : ""}`}>
+        {band && measured !== null && measured < band.low ? <SummaryWarn /> : <SummaryTick />}
+        <span>
+          {basisNote ??
+            (s.benchmarkSavingsPct !== null
+              ? `No readings counted yet this month — it is billed on the agreed ${benchmarkPct(s.benchmarkSavingsPct)}.`
+              : "No agreed saving on record yet.")}
+        </span>
+      </p>
 
       <p className="report-summary-foot">
         {monthTitle} averaged <strong className="num">{s.summary.averageKwh?.toFixed(2) ?? "—"} kWh/day</strong> against the{" "}

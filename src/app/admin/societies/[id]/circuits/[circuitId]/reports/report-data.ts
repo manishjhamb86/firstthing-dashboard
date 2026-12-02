@@ -176,14 +176,18 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
   };
 
   // The demo's own days — only its own periods' rows live on it.
-  const preRows = demo ? demo.readings.filter((r) => r.phase === "pre") : [];
+  // A set period is the only source of its days (2026-12-02, user-caught: a
+  // demo whose period was moved still listed the days of its old period).
+  const inPeriod = (d: Date, from: Date | null | undefined, to: Date | null | undefined) =>
+    (!from || d.getTime() >= from.getTime()) && (!to || d.getTime() <= to.getTime());
+  const preRows = demo ? demo.readings.filter((r) => r.phase === "pre" && inPeriod(r.date, demo.preFrom, demo.preTo)) : [];
   const preDays = preRows.map((r) => toDay(r, "pre", () => null));
   const preIncluded = preDays.filter((d) => !d.excluded);
   const preAverage =
     preIncluded.length > 0 ? preIncluded.reduce((s, d) => s + d.kWh, 0) / preIncluded.length : null;
   const demoBaseline = demo?.preInstallBaseline ?? preAverage;
   const demoPostDays = demo
-    ? demo.readings.filter((r) => r.phase === "post").map((r) => toDay(r, "post", () => demoBaseline))
+    ? demo.readings.filter((r) => r.phase === "post" && inPeriod(r.date, demo.postFrom, demo.postTo)).map((r) => toDay(r, "post", () => demoBaseline))
     : [];
 
   // Monitoring days, from the billing start (when one is known). An

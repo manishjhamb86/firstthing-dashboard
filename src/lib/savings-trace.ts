@@ -83,6 +83,8 @@ export type TraceInput = {
     savedKwh: number;
     savedValue: number;
   } | null;
+  /** How the agreement sets FirsThing's fee, for the month (2026-12-02): a share of the saving, or a fixed amount. */
+  terms?: { pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null } | null;
   /** The released calculation's fee line for this circuit and month, when there is one. */
   releasedLine: {
     baselineKwhPerDay: number;
@@ -284,18 +286,46 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
     );
     moneyFormula = `${num(e.totalLightCount)} lights × ${perLight.toFixed(4)} × ${e.daysInMonth} d × ${f2(i.contractedBenchmarkPct)}% × ₹${f2(e.unitElectricityRate)} = ${inr(e.savedValue)}`;
   }
+  // FirsThing's fee, CALCULATED from the agreement (2026-12-02, user-asked):
+  // a share of the saved value, or the agreed fixed amount. The released
+  // bill's figure follows as a comparison and a check.
+  let calculatedFee: number | null = null;
+  if (i.estimate && i.terms) {
+    const t = i.terms;
+    if (t.pricingModel === "lump_sum" && t.lumpSumMonthlyFee !== null) {
+      calculatedFee = Math.round(t.lumpSumMonthlyFee * 100) / 100;
+      money.push({ label: "FirsThing's fee (calculated)", value: inr(calculatedFee), note: "the agreement's fixed monthly fee", key: true });
+    } else if (t.societySharePct !== null) {
+      const share = 100 - t.societySharePct;
+      calculatedFee = Math.round(i.estimate.savedValue * share) / 100;
+      money.push({
+        label: "FirsThing's fee (calculated)",
+        value: inr(calculatedFee),
+        note: `${inr(i.estimate.savedValue)} × ${f2(share)}% (the society keeps ${f2(t.societySharePct)}%)`,
+        key: true,
+      });
+    }
+    if (calculatedFee !== null) {
+      money.push({ label: "Kept by the society (calculated)", value: inr(i.estimate.savedValue - calculatedFee), note: `${inr(i.estimate.savedValue)} − ${inr(calculatedFee)}` });
+    }
+  }
   if (i.releasedLine) {
     const r = i.releasedLine;
-    money.push(
-      { label: "Released bill · FirsThing's fee", value: inr(r.amount), note: "the invoiced figure — read from the released calculation, never computed here", key: !i.estimate },
-      ...(i.estimate ? [{ label: "Kept by the society", value: inr(i.estimate.savedValue - r.amount), note: `${inr(i.estimate.savedValue)} − ${inr(r.amount)}` }] : []),
-    );
+    money.push({ label: "Released bill · FirsThing's fee", value: inr(r.amount), note: "the invoiced figure, for comparison", key: calculatedFee === null && !i.estimate });
+    if (calculatedFee !== null) {
+      const d = Math.abs(calculatedFee - r.amount);
+      checks.push({
+        label: "FirsThing's fee: calculated vs the released bill",
+        ok: d < 1,
+        detail: d < 1 ? `both ${inr(r.amount)}` : `calculated ${inr(calculatedFee)} but the bill says ${inr(r.amount)} (${inr(d)} apart)`,
+      });
+    }
   }
   if (money.length > 0) {
     steps.push({
       id: "money",
       title: `${nStep + (i.contractedBenchmarkPct !== null ? 2 : 1)} · The rupee figures`,
-      summary: i.releasedLine ? "The saved value is the report's own estimate; the fee is the released bill." : "Not billed yet — the fee is added once this month's bill is released.",
+      summary: calculatedFee !== null ? "The saved value and FirsThing's fee are calculated here from the agreement; the released bill follows for comparison." : i.releasedLine ? "The saved value is the report's own estimate; the fee is the released bill." : "Not billed yet — the fee is added once this month's bill is released.",
       rows: money,
       formula: moneyFormula,
     });

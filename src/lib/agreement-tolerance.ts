@@ -8,6 +8,18 @@ import { db } from "@/lib/db";
  * never assumed.
  */
 export async function agreementTolerance(circuitId: string, month: string): Promise<number | null> {
+  return (await agreementTerms(circuitId, month))?.tolerancePct ?? null;
+}
+
+/**
+ * The agreement's terms in force for a month (2026-12-02): the tolerance, and
+ * how FirsThing's fee is set — a share of the saving (the society keeps
+ * `societySharePct`) or a fixed monthly amount.
+ */
+export async function agreementTerms(
+  circuitId: string,
+  month: string,
+): Promise<{ tolerancePct: number; pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null } | null> {
   const [y, m] = month.split("-").map(Number);
   if (!y || !m) return null;
   const monthEnd = new Date(Date.UTC(y, m, 1));
@@ -19,7 +31,7 @@ export async function agreementTolerance(circuitId: string, month: string): Prom
           pipeline: {
             select: {
               contract: {
-                select: { versions: { where: { effectiveFrom: { lt: monthEnd } }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { tolerancePct: true } } },
+                select: { versions: { where: { effectiveFrom: { lt: monthEnd } }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { tolerancePct: true, pricingModel: true, revenueSharePct: true, lumpSumMonthlyFee: true } } },
               },
             },
           },
@@ -27,5 +39,7 @@ export async function agreementTolerance(circuitId: string, month: string): Prom
       },
     },
   });
-  return c?.siteSurvey?.pipeline?.contract?.versions[0]?.tolerancePct ?? null;
+  const v = c?.siteSurvey?.pipeline?.contract?.versions[0];
+  if (!v) return null;
+  return { tolerancePct: v.tolerancePct, pricingModel: v.pricingModel, societySharePct: v.revenueSharePct, lumpSumMonthlyFee: v.lumpSumMonthlyFee };
 }

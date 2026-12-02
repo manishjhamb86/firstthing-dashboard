@@ -23,6 +23,7 @@ import {
 } from "@/lib/circuit-load";
 import { savingsBaselineAt, commissionedLightCount, lightCountAt, type SavingsAgainst } from "@/lib/savings-baseline";
 import { buildSavingsTrace, type SavingsTrace } from "@/lib/savings-trace";
+import { agreementTerms } from "@/lib/agreement-tolerance";
 
 export type ReportDay = {
   date: string;
@@ -370,7 +371,7 @@ export async function buildMonthlyTrace(
 ): Promise<SavingsTrace> {
   const c = report.circuit;
   const { estimate, inputs } = monthlyEstimate(report, month);
-  const released = await releasedLineFor(c.id, month);
+  const [released, terms] = await Promise.all([releasedLineFor(c.id, month), agreementTerms(c.id, month)]);
   const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0));
   return buildSavingsTrace({
     period: month,
@@ -391,6 +392,7 @@ export async function buildMonthlyTrace(
     reportedSavingsPct: snapshot.summary.savingsPct,
     reportedAverageKwh: snapshot.summary.averageKwh,
     estimate: estimate && inputs ? { ...inputs, baselineKwh: estimate.baselineKwh, savedKwh: estimate.savedKwh, savedValue: estimate.savedValue } : null,
+    terms,
     releasedLine: released,
   });
 }

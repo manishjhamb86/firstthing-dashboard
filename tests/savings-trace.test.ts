@@ -99,4 +99,14 @@ describe("buildSavingsTrace", () => {
     expect(m.formula).toContain("1,180 lights");
     expect(m.rows.find((r) => r.key)?.value).toContain("₹74,000.00");
   });
+  it("calculates FirsThing's fee from the agreement's share and checks it against the bill", () => {
+    const est = { baselineKwhPerDayUsed: 35.56, demoLightCount: 76, totalLightCount: 1180, daysInMonth: 30, unitElectricityRate: 6.3, baselineKwh: 16565.18, savedKwh: 10545.14, savedValue: 66434.36 };
+    const bill = { baselineKwhPerDay: 36.48, savingsAgainst: "theoretical" as const, measuredSavingsPct: 65, benchmarkSavingsPct: 62.06, savedKwh: 10545.14, savedValue: 66434.36, amount: 29895.46, coverageDays: 30 };
+    const t = buildSavingsTrace(input({ estimate: est, terms: { pricingModel: "revenue_share", societySharePct: 55, lumpSumMonthlyFee: null }, releasedLine: bill }));
+    const fee = step(t, "money").rows.find((r) => r.label.startsWith("FirsThing's fee (calculated)"));
+    expect(fee?.value).toBe("₹29,895.46");
+    expect(t.checks.find((c) => c.label.startsWith("FirsThing's fee"))?.ok).toBe(true);
+    const off = buildSavingsTrace(input({ estimate: est, terms: { pricingModel: "revenue_share", societySharePct: 58, lumpSumMonthlyFee: null }, releasedLine: bill }));
+    expect(off.checks.find((c) => c.label.startsWith("FirsThing's fee"))?.ok).toBe(false);
+  });
 });

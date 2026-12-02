@@ -277,14 +277,16 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
     const e = i.estimate;
     const perLight = e.demoLightCount > 0 ? e.baselineKwhPerDayUsed / e.demoLightCount : 0;
     money.push(
-      { label: `${meta.figureLabel}, per demo lights`, value: `${f2(e.baselineKwhPerDayUsed)} kWh/day`, note: `${num(e.demoLightCount)} lights` },
-      { label: "Per light", value: `${perLight.toFixed(4)} kWh/day`, note: `${f2(e.baselineKwhPerDayUsed)} ÷ ${num(e.demoLightCount)}` },
-      { label: "Whole installation, this month", value: `${f2(e.baselineKwh)} kWh`, note: `${perLight.toFixed(4)} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} days` },
+      // Four places here, so the arithmetic below can be checked by hand
+      // (2026-12-02, user-caught: 1.81 shown for an exact 1.808667).
+      { label: `${meta.figureLabel}, per demo lights`, value: `${e.baselineKwhPerDayUsed.toFixed(4)} kWh/day`, note: `${num(e.demoLightCount)} lights` },
+      { label: "Per light", value: `${perLight.toFixed(6)} kWh/day`, note: `${e.baselineKwhPerDayUsed.toFixed(4)} ÷ ${num(e.demoLightCount)}` },
+      { label: "Whole installation, this month", value: `${f2(e.baselineKwh)} kWh`, note: `${perLight.toFixed(6)} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} days` },
       { label: "Saved at the contracted benchmark", value: `${f2(e.savedKwh)} kWh`, note: `${f2(e.baselineKwh)} × ${f2(i.contractedBenchmarkPct)}%` },
       { label: "Unit rate", value: `₹${f2(e.unitElectricityRate)} / kWh` },
       { label: "Saved this month (as reported)", value: inr(e.savedValue), note: `${f2(e.savedKwh)} × ₹${f2(e.unitElectricityRate)}`, key: true },
     );
-    moneyFormula = `${num(e.totalLightCount)} lights × ${perLight.toFixed(4)} × ${e.daysInMonth} d × ${f2(i.contractedBenchmarkPct)}% × ₹${f2(e.unitElectricityRate)} = ${inr(e.savedValue)}`;
+    moneyFormula = `${num(e.totalLightCount)} lights × ${perLight.toFixed(6)} × ${e.daysInMonth} d × ${f2(i.contractedBenchmarkPct)}% × ₹${f2(e.unitElectricityRate)} = ${inr(e.savedValue)}`;
   }
   // FirsThing's fee, CALCULATED from the agreement (2026-12-02, user-asked):
   // a share of the saved value, or the agreed fixed amount. The released

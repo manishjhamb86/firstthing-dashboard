@@ -10,7 +10,7 @@
 // Where it recomputes something the report already states, it says so as a
 // CHECK and flags a disagreement rather than hiding it (INV-02).
 
-import { applyAdditionalCharges, type AdditionalCharge } from "@/lib/additional-charges";
+import { applyAdditionalCharges, STANDARD_BILLING_DAYS, standardMonth, standardMonthNote, type AdditionalCharge } from "@/lib/additional-charges";
 import {
   SAVINGS_BAND_META,
   comparableBaseline,
@@ -85,6 +85,8 @@ export type TraceOverview = {
     total: { amount: number; firsthing: number; society: number };
   } | null;
   bill: { amount: number; matches: boolean | null } | null;
+  /** The 30-day billing month, when this month isn't 30 days. */
+  standardMonthNote: string | null;
 };
 
 export type SavingsTrace = {
@@ -331,6 +333,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   // bill's figure follows as a comparison and a check.
   let calculatedFee: number | null = null;
   let baseFee: number | null = null;
+  let stdMonth: ReturnType<typeof standardMonth> | null = null;
   let extraSplit: ReturnType<typeof applyAdditionalCharges> | null = null;
   if (i.estimate && i.terms) {
     const t = i.terms;
@@ -339,11 +342,18 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
       money.push({ label: "FirsThing's fee (calculated)", value: inr(calculatedFee), note: "the agreement's fixed monthly fee", key: true });
     } else if (t.societySharePct !== null) {
       const share = 100 - t.societySharePct;
-      calculatedFee = Math.round(i.estimate.savedValue * share) / 100;
+      // FirsThing's share is always of a standard 30-day month (2026-12-02,
+      // the user's rule); the saving above is the month's actual days.
+      const std = standardMonth(i.estimate.savedValue, i.estimate.daysInMonth, share);
+      stdMonth = std;
+      if (std.days !== STANDARD_BILLING_DAYS) {
+        money.push({ label: "Saved over a standard 30-day month", value: inr(std.saved30), note: `${inr(i.estimate.savedValue)} ÷ ${std.days} × 30 — FirsThing's fee is always for 30 days` });
+      }
+      calculatedFee = std.fee;
       money.push({
         label: "FirsThing's fee (calculated)",
         value: inr(calculatedFee),
-        note: `${inr(i.estimate.savedValue)} × ${f2(share)}% (the society keeps ${f2(t.societySharePct)}%)`,
+        note: `${inr(std.saved30)} × ${f2(share)}% (the society keeps ${f2(t.societySharePct)}%)`,
         key: true,
       });
     }
@@ -351,6 +361,8 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
     if (calculatedFee !== null) {
       money.push({ label: "Kept by the society (calculated)", value: inr(i.estimate.savedValue - calculatedFee), note: `${inr(i.estimate.savedValue)} − ${inr(calculatedFee)}` });
     }
+    const stdNote = stdMonth ? standardMonthNote(monthName(i.period), stdMonth.days, stdMonth.feeDiff, inr) : null;
+    if (stdNote) money.push({ label: "The 30-day billing month", value: "", note: stdNote });
     // Additional charges (DG charges and the like) — worked out after the
     // main split, never inside it, so the society's share of the energy
     // saving stays what the agreement says. None on record → no rows.
@@ -501,6 +513,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
             },
           }
         : null,
+    standardMonthNote: stdMonth ? standardMonthNote(monthName(i.period), stdMonth.days, stdMonth.feeDiff, inr) : null,
     bill: i.releasedLine ? { amount: i.releasedLine.amount, matches: calculatedFee === null ? null : Math.abs(calculatedFee - i.releasedLine.amount) < 2 } : null,
   };
   return { basis: i.basis, steps, checks, overview };
@@ -518,4 +531,9 @@ function summariseReasons(days: { excludedReason: string | null }[]): string {
     m.set(k, (m.get(k) ?? 0) + 1);
   }
   return [...m.entries()].map(([k, n]) => `${n} × ${k}`).join("; ");
+}
+
+function monthName(period: string): string {
+  const [y, m] = period.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-IN", { month: "long", timeZone: "UTC" });
 }

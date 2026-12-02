@@ -79,3 +79,29 @@ export function splitBilledAmount(amount: number, charges: readonly AdditionalCh
   const baseFee = paise((amount - flat) / (1 + pct / 100));
   return { baseFee, ...applyAdditionalCharges(baseFee, charges, firsthingSharePct) };
 }
+
+/** Every month is billed as 30 days (2026-12-02, the user's rule). */
+export const STANDARD_BILLING_DAYS = 30;
+
+/**
+ * The saving over a standard 30-day month, from the saving over the month's
+ * actual days. FirsThing's share is always taken of this; the society keeps
+ * the rest of the actual month's saving — more in a 31-day month, less in a
+ * 28- or 29-day one.
+ */
+export function standardMonth(savedValue: number, daysInMonth: number, firsthingSharePct: number) {
+  const saved30 = daysInMonth > 0 ? (savedValue / daysInMonth) * STANDARD_BILLING_DAYS : savedValue;
+  const fee = Math.round(saved30 * firsthingSharePct) / 100;
+  // How FirsThing's 30-day fee differs from its share of the actual days.
+  const feeDiff = Math.round((saved30 - savedValue) * firsthingSharePct) / 100;
+  return { saved30, fee, feeDiff, days: daysInMonth };
+}
+
+/** One sentence on the 30-day rule for a month that isn't 30 days, else null. */
+export function standardMonthNote(monthName: string, daysInMonth: number, feeDiff: number, inr: (n: number) => string): string | null {
+  if (daysInMonth === STANDARD_BILLING_DAYS) return null;
+  const d = inr(Math.abs(feeDiff));
+  return daysInMonth > STANDARD_BILLING_DAYS
+    ? `${monthName} has ${daysInMonth} days. FirsThing's fee is for a standard 30-day month, so the society keeps the extra day's saving in full — FirsThing's fee is ${d} less than its share of all ${daysInMonth} days.`
+    : `${monthName} has ${daysInMonth} days. FirsThing's fee is still for a standard 30-day month — ${d} more than its share of the ${daysInMonth} days.`;
+}

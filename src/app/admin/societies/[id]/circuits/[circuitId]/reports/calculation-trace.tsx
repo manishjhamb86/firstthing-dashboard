@@ -235,6 +235,7 @@ function Split({ o }: { o: TraceOverview }) {
             </tbody>
           </table>
         </div>
+        {o.standardMonthNote && <p className="text-[13px] leading-relaxed text-[var(--text)]">{o.standardMonthNote}</p>}
         {o.bill && (
           <p className="text-[13px] text-[var(--text-muted)]">
             The released bill says <strong className="num text-[var(--text)]">{inr(o.bill.amount)}</strong> payable to FirsThing

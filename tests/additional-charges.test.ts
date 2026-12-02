@@ -44,3 +44,23 @@ describe("splitBilledAmount", () => {
     expect(r.lines[0]).toMatchObject({ firsthing: 560, society: 560 });
   });
 });
+
+import { standardMonth, standardMonthNote } from "@/lib/additional-charges";
+describe("the 30-day billing month", () => {
+  const inr = (n: number) => `₹${n.toFixed(2)}`;
+  it("a 31-day month: the fee is for 30 days, the society keeps the extra day", () => {
+    const r = standardMonth(41622.34, 31, 50);
+    expect(r.fee).toBe(20139.84);
+    expect(r.feeDiff).toBe(-671.33);
+    expect(standardMonthNote("October", 31, r.feeDiff, inr)).toContain("₹671.33 less");
+  });
+  it("a 28-day month: the fee is still for 30 days", () => {
+    const r = standardMonth(37594.37, 28, 50);
+    expect(r.fee).toBe(20139.84);
+    expect(standardMonthNote("February", 28, r.feeDiff, inr)).toContain("more than its share of the 28 days");
+  });
+  it("a 30-day month needs no note", () => {
+    expect(standardMonth(40279.68, 30, 50).fee).toBe(20139.84);
+    expect(standardMonthNote("November", 30, 0, inr)).toBeNull();
+  });
+});

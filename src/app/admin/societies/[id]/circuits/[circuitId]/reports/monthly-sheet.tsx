@@ -5,7 +5,7 @@ import { SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
 import { DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
 import type { SavingsReportSnapshot } from "./report-data";
 import { SAVINGS_AGAINST_META } from "@/lib/savings-baseline";
-import { splitBilledAmount, type AdditionalCharge } from "@/lib/additional-charges";
+import { splitBilledAmount, standardMonth, standardMonthNote, type AdditionalCharge } from "@/lib/additional-charges";
 
 function inr(n: number): string {
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -56,6 +56,13 @@ export function MonthlySavingsSheet({
   // Additional charges (DG and the like) are told after the main split, so
   // the society's share of the energy saving reads as the agreement says.
   const split = s.fee && charges.length > 0 ? splitBilledAmount(s.fee.amount, charges, firsthingSharePct) : null;
+  // FirsThing's share is always of a standard 30-day month (2026-12-02).
+  const [yy, mm] = s.month.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  const thirtyDayNote =
+    s.fee && firsthingSharePct !== null
+      ? standardMonthNote(monthLabel(s.month).split(" ")[0], daysInMonth, standardMonth(s.fee.savedValue, daysInMonth, firsthingSharePct).feeDiff, inr)
+      : null;
   const measured = s.summary.savingsPct;
   const band =
     tolerancePct !== null && s.benchmarkSavingsPct !== null
@@ -164,7 +171,9 @@ export function MonthlySavingsSheet({
                 </dd>
               </div>
             </dl>
-          ) : (
+          ) : null}
+          {s.fee && thirtyDayNote && <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">{thirtyDayNote}</p>}
+          {s.fee ? null : (
             <p className="mt-2.5 text-[13px] leading-relaxed text-[var(--text-subtle)]">
               Not billed yet — the saving, FirsThing&rsquo;s fee and what the society keeps are added once this month&rsquo;s bill is released.
             </p>

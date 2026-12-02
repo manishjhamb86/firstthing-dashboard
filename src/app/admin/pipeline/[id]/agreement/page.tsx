@@ -7,6 +7,9 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { isDemoMode } from "@/lib/demo-mode";
 import { requireAdminPage } from "@/lib/admin-permissions";
+import { isSuperAdmin } from "@/lib/super-admin";
+import { ALLOWED_TOLERANCE_PCT, termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
+import { CorrectTermsForm } from "../offer/correct-terms-form";
 import { Card, CardTitle, EmptyState, PageHeader, StatusChip } from "@/components/ui";
 import { CONTRACT_STATUS, statusMeta } from "@/lib/status-maps";
 import { publicS3Url } from "@/lib/s3";
@@ -307,6 +310,33 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
               </p>
               {canCorrectDates && currentTerms && (
                 <UnitRateCorrectionControl pipelineId={pipeline.id} rate={currentTerms.unitElectricityRate} live={!demoMode} />
+              )}
+              {/* Correct the agreed terms to match the signed agreement
+                  (2026-12-02) — the main admin account only; the same
+                  correction as on the offer page. */}
+              {isSuperAdmin(session.user.email) && agreement?.offer && agreement.offer.status === "accepted" && (
+                <div className="mt-3">
+                  <CorrectTermsForm
+                    pipelineId={pipeline.id}
+                    offerId={agreement.offer.id}
+                    circuits={((agreement.offer.circuitTerms as OfferCircuitTerm[]) ?? []).map((t) => ({
+                      circuitId: t.circuitId,
+                      label: t.location ? `${t.location} · ${t.lightType}` : t.lightType,
+                      agreedLightCount: termPricedLights(t),
+                      agreedSavingsPct: t.benchmarkSavingsPct,
+                      preInstallKwhPerDay: t.preInstallKwhPerDay ?? (t.meteredLightCount > 0 ? ((t.preInstallBaseline ?? 0) / t.meteredLightCount) * termPricedLights(t) : 0),
+                      pricedLights: termPricedLights(t),
+                    }))}
+                    unitRate={agreement.offer.unitElectricityRate}
+                    pricingModel={agreement.offer.pricingModel === "lump_sum" ? "lump_sum" : "revenue_share"}
+                    firsthingSharePct={agreement.offer.revenueSharePct === null ? null : 100 - agreement.offer.revenueSharePct}
+                    lumpSumMonthlyFee={agreement.offer.lumpSumMonthlyFee}
+                    tolerancePct={agreement.offer.tolerancePct}
+                    termMonths={agreement.offer.termMonths}
+                    spareStockCount={agreement.offer.spareStockCount}
+                    tolerances={[...ALLOWED_TOLERANCE_PCT]}
+                  />
+                </div>
               )}
               {canEdit && <RegenerateReportsButton pipelineId={pipeline.id} />}
             </Card>

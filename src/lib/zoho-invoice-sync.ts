@@ -266,10 +266,16 @@ export async function reprocessReleasedInvoice(intakeId: string, actorId: string
   if (!session) throw new Error("Zoho is not connected.");
   const intake = await db.invoiceIntake.findUnique({
     where: { id: intakeId },
-    select: { zohoInvoiceId: true, zohoChangedAt: true, status: true, monthlyCalculationId: true },
+    select: { zohoInvoiceId: true, zohoChangedAt: true, status: true, monthlyCalculationId: true, extraction: true, review: true },
   });
   if (!intake?.zohoInvoiceId) throw new Error("This invoice did not come from Zoho.");
-  if (!intake.zohoChangedAt) throw new Error("Zoho's own copy has not changed since this was processed.");
+  // Also when the submitted figures are not the invoice's own reading
+  // (2026-12-02): a month submitted with stale amounts must be fixable even
+  // though Zoho's copy has not changed again since.
+  const readTotal = (intake.extraction as { total?: { value?: number } } | null)?.total?.value ?? null;
+  const submittedTotal = (intake.review as { total?: number } | null)?.total ?? null;
+  const figuresDiffer = readTotal !== null && submittedTotal !== null && Math.abs(readTotal - submittedTotal) >= 0.01;
+  if (!intake.zohoChangedAt && !figuresDiffer) throw new Error("Zoho's own copy has not changed since this was processed.");
   if (intake.status !== "submitted" || !intake.monthlyCalculationId) {
     throw new Error("This invoice is not yet submitted — fetch it again instead.");
   }

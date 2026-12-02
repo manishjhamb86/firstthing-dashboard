@@ -16,10 +16,13 @@ import { reprocessReleasedZohoInvoice } from "../intake/actions";
 export function ZohoChangedReprocess({
   intakeId,
   changedAt,
+  figuresNote = null,
   wasReleased,
 }: {
   intakeId: string;
-  changedAt: string;
+  changedAt: string | null;
+  /** Set when the submitted figures differ from the invoice's own reading (2026-12-02). */
+  figuresNote?: string | null;
   wasReleased: boolean;
 }) {
   const router = useRouter();
@@ -32,7 +35,8 @@ export function ZohoChangedReprocess({
       style={{ borderColor: "var(--warn-line)", background: "var(--warn-bg)", color: "var(--warn-fg)" }}
     >
       <span>
-        This invoice changed in Zoho ({changedAt}) after it was {wasReleased ? "released" : "submitted"}.
+        {changedAt ? <>This invoice changed in Zoho ({changedAt}) after it was {wasReleased ? "released" : "submitted"}. </> : null}
+        {figuresNote && <strong>{figuresNote} </strong>}
         {wasReleased
           ? " Reprocessing voids the current invoice, un-releases this month, and brings in Zoho's current figures — you will need to release it again."
           : " Reprocessing voids the current invoice and brings in Zoho's current figures for review."}

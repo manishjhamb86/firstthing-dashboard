@@ -70,8 +70,13 @@ export default async function CalculationPage({
   // forward on every re-derivation, so it always names the live version.
   const sourceIntake = await db.invoiceIntake.findFirst({
     where: { monthlyCalculationId: calc.id },
-    select: { id: true, zohoChangedAt: true },
+    select: { id: true, zohoChangedAt: true, extraction: true, review: true, zohoInvoiceId: true },
   });
+  // The month went through with figures that are not the invoice's own
+  // reading (2026-12-02, user-caught): offered for reprocessing too.
+  const readTotal = (sourceIntake?.extraction as { total?: { value?: number } } | null)?.total?.value ?? null;
+  const submittedTotal = (sourceIntake?.review as { total?: number } | null)?.total ?? null;
+  const figuresDiffer = !!sourceIntake?.zohoInvoiceId && readTotal !== null && submittedTotal !== null && Math.abs(readTotal - submittedTotal) >= 0.01;
 
   // At most one is ever live (a partial unique index guarantees it) — the
   // rest are void, kept as history rather than hidden (2026-09-12).
@@ -296,8 +301,13 @@ export default async function CalculationPage({
         )}
       </Card>
 
-      {sourceIntake?.zohoChangedAt && canRelease(gate.actor) && (
-        <ZohoChangedReprocess intakeId={sourceIntake.id} changedAt={formatInstant(sourceIntake.zohoChangedAt)} wasReleased={calc.status === "released"} />
+      {sourceIntake && (sourceIntake.zohoChangedAt || figuresDiffer) && canRelease(gate.actor) && (
+        <ZohoChangedReprocess
+          intakeId={sourceIntake.id}
+          changedAt={sourceIntake.zohoChangedAt ? formatInstant(sourceIntake.zohoChangedAt) : null}
+          figuresNote={figuresDiffer ? `The invoice reads ₹${readTotal!.toLocaleString("en-IN", { minimumFractionDigits: 2 })}, but this month was submitted with ₹${submittedTotal!.toLocaleString("en-IN", { minimumFractionDigits: 2 })}.` : null}
+          wasReleased={calc.status === "released"}
+        />
       )}
 
       {calc.status !== "held" && (

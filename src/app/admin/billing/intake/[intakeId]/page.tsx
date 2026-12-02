@@ -106,7 +106,12 @@ export default async function IntakeReviewPage({ params }: { params: Promise<{ i
       {intake.zohoInvoiceId && (
         <ZohoRefetch intakeId={intake.id} changedAt={intake.zohoChangedAt ? formatInstant(intake.zohoChangedAt) : null} />
       )}
+      {/* Keyed by the stored file: a refetch brings a new copy, and the form
+          must start from ITS reading, never keep the figures it had on screen
+          (2026-12-02, user-caught: a refetched invoice was resubmitted with the
+          old amounts). */}
       <ReviewForm
+        key={`${intake.s3Key}|${intake.status}`}
         intakeId={intake.id}
         fileName={intake.fileName}
         documentUrl={documentUrl}

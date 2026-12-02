@@ -316,8 +316,9 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
       const d = Math.abs(calculatedFee - r.amount);
       checks.push({
         label: "FirsThing's fee: calculated vs the released bill",
-        ok: d < 1,
-        detail: d < 1 ? `both ${inr(r.amount)}` : `calculated ${inr(calculatedFee)} but the bill says ${inr(r.amount)} (${inr(d)} apart)`,
+        // ₹2 covers an invoice priced at a rounded rate per light.
+        ok: d < 2,
+        detail: d < 0.005 ? `both ${inr(r.amount)}` : d < 2 ? `${inr(d)} apart — rounding on the invoice` : `calculated ${inr(calculatedFee)} but the bill says ${inr(r.amount)} (${inr(d)} apart)`,
       });
     }
   }

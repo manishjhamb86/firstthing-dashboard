@@ -11,6 +11,7 @@ import {
   BENCHMARK_MAX_PCT,
   BENCHMARK_MIN_PCT,
   OFFER_BLOCKER_MESSAGE,
+  termPricedLights,
   type OfferCircuitTerm,
   type PricingModel,
 } from "@/lib/offer";
@@ -27,6 +28,9 @@ import { applyOfferPopulation } from "@/lib/offer-population";
 import { resolveAdmin } from "@/lib/admin-permissions";
 import { isOperations } from "@/lib/admin-teams";
 import { refuseOrderedDate } from "@/lib/step-dates";
+import { isSuperAdmin } from "@/lib/super-admin";
+import { logChange } from "@/lib/change-log";
+import { resyncCircuitFigures } from "@/lib/circuit-figures";
 
 // FEAT-027-AC-4 / FEAT-028-AC-4 — offer work is PER-01/PER-07's. Both hold
 // manage_pipeline; the PER-01 proxy (both permissions) would wrongly exclude
@@ -501,4 +505,141 @@ export async function correctOfferDates(
   revalidatePath(`/admin/pipeline/${pipelineId}/offer`);
   revalidatePath(`/admin/pipeline/${pipelineId}`);
   return {};
+}
+
+/**
+ * Correct an ACCEPTED offer's terms (2026-12-02, user-asked: Galaxy North
+ * Avenue-II's offer recorded 80.03% / 62.06% where the agreement says 45% to
+ * FirsThing at a 62% saving). The main admin account only, with a reason.
+ * The correction is carried into the contract's terms in force and into each
+ * circuit's agreed saving, so reports and the calculation trace follow it.
+ * Bills already released are never restated; old values go to the change log.
+ */
+export async function correctAcceptedOfferTerms(
+  pipelineId: string,
+  offerId: string,
+  input: {
+    circuits: { circuitId: string; agreedLightCount: number; agreedSavingsPct: number }[];
+    unitElectricityRate: number;
+    pricingModel: "revenue_share" | "lump_sum";
+    firsthingSharePct: number | null;
+    lumpSumMonthlyFee: number | null;
+    tolerancePct: number;
+    termMonths: number;
+    spareStockCount: number;
+    reason: string;
+  },
+): Promise<{ error?: string; ok?: true }> {
+  const actor = await resolveAdmin();
+  if (!actor) return { error: "Your session is no longer valid. Sign in again." };
+  if (!isSuperAdmin(actor.email)) {
+    logger.warn("offer.terms_correction_refused", { actorId: actor.id, pipelineId, offerId, reason: "not_super_admin" });
+    return { error: "Correcting an accepted offer's terms is restricted to the main admin account." };
+  }
+  const reason = input.reason.trim();
+  if (!reason) return { error: "Say why the terms are being corrected." };
+  if (!(input.unitElectricityRate > 0)) return { error: "Enter the unit rate." };
+  if (!ALLOWED_TOLERANCE_PCT.includes(input.tolerancePct)) return { error: OFFER_BLOCKER_MESSAGE["invalid-tolerance"] };
+  if (!Number.isInteger(input.termMonths) || input.termMonths <= 0) return { error: OFFER_BLOCKER_MESSAGE["invalid-term"] };
+  if (!Number.isInteger(input.spareStockCount) || input.spareStockCount < 0) return { error: "Spare lights must be zero or a whole number." };
+  const lump = input.pricingModel === "lump_sum";
+  if (lump && !((input.lumpSumMonthlyFee ?? 0) > 0)) return { error: "Enter the fixed monthly fee." };
+  if (!lump && !(input.firsthingSharePct !== null && input.firsthingSharePct > 0 && input.firsthingSharePct < 100)) {
+    return { error: "FirsThing's share is a percentage between 0 and 100." };
+  }
+
+  const offer = await db.offer.findUnique({ where: { id: offerId } });
+  if (!offer || offer.pipelineId !== pipelineId) return { error: "Offer not found." };
+  if (offer.status !== "accepted") return { error: "Only an accepted offer's terms are corrected here — a draft is edited, an issued one countered." };
+
+  const oldTerms = (offer.circuitTerms as OfferCircuitTerm[]) ?? [];
+  const byId = new Map(input.circuits.map((c) => [c.circuitId, c]));
+  for (const c of input.circuits) {
+    if (!Number.isInteger(c.agreedLightCount) || c.agreedLightCount <= 0) return { error: "Lights as per agreement must be a whole number." };
+    if (!(c.agreedSavingsPct > 0 && c.agreedSavingsPct < 100)) return { error: "An agreed saving is a percentage between 0 and 100." };
+  }
+  const newTerms: OfferCircuitTerm[] = oldTerms.map((t) => {
+    const c = byId.get(t.circuitId);
+    if (!c) return t;
+    const oldLights = termPricedLights(t);
+    const newRep = c.agreedLightCount - (t.demoLightCount ?? 0);
+    const scaled = { ...t, representedLightCount: newRep > 0 ? newRep : c.agreedLightCount };
+    const newLights = termPricedLights(scaled);
+    // An older offer stored only the demo's baseline: the agreed lights' consumption
+    // is that baseline extrapolated from the metered lights (CON-11).
+    const oldPre = t.preInstallKwhPerDay ?? (t.meteredLightCount > 0 ? ((t.preInstallBaseline ?? 0) / t.meteredLightCount) * oldLights : 0);
+    const pre = oldPre * (oldLights > 0 ? newLights / oldLights : 1);
+    return {
+      ...scaled,
+      benchmarkSavingsPct: c.agreedSavingsPct,
+      preInstallKwhPerDay: pre,
+      projectedSavedKwhPerDay: (pre * c.agreedSavingsPct) / 100,
+    };
+  });
+  const savedKwhPerMonth = newTerms.reduce((n, t) => n + t.projectedSavedKwhPerDay, 0) * 30;
+  const savedValue = savedKwhPerMonth * input.unitElectricityRate;
+  const fee = lump ? input.lumpSumMonthlyFee! : (savedValue * input.firsthingSharePct!) / 100;
+  const data = {
+    circuitTerms: newTerms,
+    pricingModel: input.pricingModel,
+    revenueSharePct: lump ? null : 100 - input.firsthingSharePct!,
+    lumpSumMonthlyFee: lump ? input.lumpSumMonthlyFee : null,
+    unitElectricityRate: input.unitElectricityRate,
+    tolerancePct: input.tolerancePct,
+    termMonths: input.termMonths,
+    spareStockCount: input.spareStockCount,
+    projectedSavedKwhPerMonth: savedKwhPerMonth,
+    projectedSavedValue: savedValue,
+    projectedMonthlyFee: fee,
+  };
+
+  const contract = await db.contract.findFirst({
+    where: { pipelineId },
+    include: { versions: { orderBy: { version: "desc" }, take: 1 } },
+  });
+  const version = contract?.versions[0] ?? null;
+
+  await db.$transaction(async (tx) => {
+    await tx.offer.update({ where: { id: offerId }, data: { ...data, circuitTerms: newTerms as never } });
+    await logChange(tx, {
+      entity: "offer", entityId: offerId, kind: "edit", field: "terms",
+      oldValue: { circuitTerms: oldTerms, pricingModel: offer.pricingModel, revenueSharePct: offer.revenueSharePct, lumpSumMonthlyFee: offer.lumpSumMonthlyFee, unitElectricityRate: offer.unitElectricityRate, tolerancePct: offer.tolerancePct, termMonths: offer.termMonths, spareStockCount: offer.spareStockCount, projectedMonthlyFee: offer.projectedMonthlyFee },
+      newValue: data, reason, actorId: actor.id,
+    });
+    if (version) {
+      const vData = {
+        pricingModel: data.pricingModel,
+        revenueSharePct: data.revenueSharePct,
+        lumpSumMonthlyFee: data.lumpSumMonthlyFee,
+        unitElectricityRate: data.unitElectricityRate,
+        tolerancePct: data.tolerancePct,
+        spareStockCount: data.spareStockCount,
+        circuitBenchmarks: newTerms as never,
+      };
+      await tx.contractTermVersion.update({ where: { id: version.id }, data: vData });
+      await logChange(tx, {
+        entity: "contract_term_version", entityId: version.id, kind: "edit", field: "terms",
+        oldValue: { pricingModel: version.pricingModel, revenueSharePct: version.revenueSharePct, lumpSumMonthlyFee: version.lumpSumMonthlyFee, unitElectricityRate: version.unitElectricityRate, tolerancePct: version.tolerancePct, spareStockCount: version.spareStockCount },
+        newValue: { ...vData, circuitBenchmarks: undefined }, reason, actorId: actor.id,
+      });
+    }
+    // Each circuit's agreed saving: recorded as the agreed figure, as the
+    // circuit page's own override does, so reports and the trace use it.
+    for (const t of newTerms) {
+      const old = oldTerms.find((o) => o.circuitId === t.circuitId);
+      if (!old || old.benchmarkSavingsPct === t.benchmarkSavingsPct) continue;
+      const circuit = await tx.circuit.findUnique({ where: { id: t.circuitId }, select: { benchmarkOverridePct: true } });
+      if (!circuit) continue;
+      await tx.circuit.update({
+        where: { id: t.circuitId },
+        data: { benchmarkOverridePct: t.benchmarkSavingsPct, benchmarkOverrideReason: reason, benchmarkOverrideById: actor.id, benchmarkOverrideAt: new Date() },
+      });
+      await logChange(tx, { entity: "circuit", entityId: t.circuitId, kind: "edit", field: "benchmarkOverride", circuitId: t.circuitId, oldValue: circuit.benchmarkOverridePct, newValue: t.benchmarkSavingsPct, reason, actorId: actor.id });
+      await resyncCircuitFigures(tx, t.circuitId, actor.id);
+    }
+  });
+  logger.info("offer.terms_corrected", { actorId: actor.id, pipelineId, offerId, contractVersionId: version?.id ?? null, fee });
+  revalidatePath(`/admin/pipeline/${pipelineId}/offer`);
+  revalidatePath(`/admin/pipeline/${pipelineId}`);
+  return { ok: true };
 }

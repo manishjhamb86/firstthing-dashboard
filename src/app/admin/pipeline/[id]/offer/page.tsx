@@ -13,6 +13,9 @@ import { termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
 import { offerBaseRows, worksheetInputsFromTerms } from "@/lib/offer-base";
 import { CounterOfferPanel, OfferForm, type OfferFormDefaults } from "./offer-form";
 import { OfferDatesForm } from "./offer-dates-form";
+import { CorrectTermsForm } from "./correct-terms-form";
+import { isSuperAdmin } from "@/lib/super-admin";
+import { ALLOWED_TOLERANCE_PCT } from "@/lib/offer";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const kwh = (n: number) => `${n.toLocaleString("en-IN", { maximumFractionDigits: 1 })} kWh`;
@@ -264,6 +267,32 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
                   offerId={current.id}
                   issuedOn={current.issuedAt.toISOString().slice(0, 10)}
                   respondedOn={current.respondedAt ? current.respondedAt.toISOString().slice(0, 10) : null}
+                />
+              </div>
+            )}
+            {/* Correct an accepted offer's terms to match the signed agreement
+                (2026-12-02) — the main admin account only. */}
+            {current.status === "accepted" && isSuperAdmin(session.user.email) && (
+              <div className="mt-3">
+                <CorrectTermsForm
+                  pipelineId={pipeline.id}
+                  offerId={current.id}
+                  circuits={(current.circuitTerms as OfferCircuitTerm[]).map((t) => ({
+                    circuitId: t.circuitId,
+                    label: t.location ? `${t.location} · ${t.lightType}` : t.lightType,
+                    agreedLightCount: termPricedLights(t),
+                    agreedSavingsPct: t.benchmarkSavingsPct,
+                    preInstallKwhPerDay: t.preInstallKwhPerDay ?? (t.meteredLightCount > 0 ? ((t.preInstallBaseline ?? 0) / t.meteredLightCount) * termPricedLights(t) : 0),
+                    pricedLights: termPricedLights(t),
+                  }))}
+                  unitRate={current.unitElectricityRate}
+                  pricingModel={current.pricingModel === "lump_sum" ? "lump_sum" : "revenue_share"}
+                  firsthingSharePct={current.revenueSharePct === null ? null : 100 - current.revenueSharePct}
+                  lumpSumMonthlyFee={current.lumpSumMonthlyFee}
+                  tolerancePct={current.tolerancePct}
+                  termMonths={current.termMonths}
+                  spareStockCount={current.spareStockCount}
+                  tolerances={[...ALLOWED_TOLERANCE_PCT]}
                 />
               </div>
             )}

@@ -324,7 +324,11 @@ export function monthlyEstimate(
     report.demo?.meteredLightCount ??
     null;
   // The demo's own "before" figure, on the basis the circuit is measured against.
-  const demoBefore = c.savingsAgainst === "theoretical" ? c.theoreticalBaseline : c.preInstallBaseline;
+  // Taken at the two places the report shows it, and the rest of the sum
+  // worked from that in one step (2026-12-02, user's rule): 1.81 ÷ 16 ×
+  // 1,155 × 30, never an unseen 1.808667 nor a rounded per-light figure.
+  const rawBefore = c.savingsAgainst === "theoretical" ? c.theoreticalBaseline : c.preInstallBaseline;
+  const demoBefore = rawBefore === null ? null : Math.round(rawBefore * 100) / 100;
   const totalLightCount = totalLights(c.representedLightCount, report.demoLights);
   const daysInMonth = daysInPeriod(month);
   const estimate =

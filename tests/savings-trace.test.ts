@@ -140,7 +140,6 @@ describe("buildSavingsTrace · bill stats recorded on the other basis", () => {
     const c = t.checks.find((x) => x.label.startsWith("Baseline: the bill vs"))!;
     expect(c.ok).toBe(true);
     expect(c.detail).toContain("amount matches");
-    const m = t.checks.find((x) => x.label.startsWith("Measured saving"))!;
-    expect(m.detail).toContain("on the selected 29.76");
+    expect(t.checks.some((x) => x.label.startsWith("Measured saving"))).toBe(false);
   });
 });

@@ -404,22 +404,6 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
           ? `${selected} is selected, and the bill's amount matches a calculation on it`
           : `${selected} is selected, but the bill's amount doesn't match a calculation on it — its stats were worked out against ${SAVINGS_AGAINST_META[r.savingsAgainst].noun} (${f2(r.baselineKwhPerDay)} kWh/day)`,
     });
-    if (recomputed !== null && b0 !== null && b0 > 0) {
-      // The bill's own average day, from the figure it was measured on, then
-      // its saving on the selected figure.
-      const billAvg = r.baselineKwhPerDay * (1 - r.measuredSavingsPct / 100);
-      const billOnSelected = sameBasis ? r.measuredSavingsPct : ((b0 - billAvg) / b0) * 100;
-      const d = Math.abs(billOnSelected - recomputed);
-      const restated = sameBasis ? "" : ` (stored as ${f2(r.measuredSavingsPct)}% against ${f2(r.baselineKwhPerDay)} kWh/day; ${f2(billOnSelected)}% on the selected ${f2(b0)})`;
-      checks.push({
-        label: "Measured saving: the bill vs this report, on the selected figure",
-        ok: d < 0.5,
-        detail:
-          d < 0.5
-            ? `bill ${f2(billOnSelected)}% over ${num(r.coverageDays)} days · report ${f2(recomputed)}% over ${num(counted.length)} days${restated}`
-            : `bill ${f2(billOnSelected)}% over ${num(r.coverageDays)} days, report ${f2(recomputed)}% over ${num(counted.length)} days${restated} — the bill was worked out on a different set of days`,
-      });
-    }
   }
   return { basis: i.basis, steps, checks };
 }

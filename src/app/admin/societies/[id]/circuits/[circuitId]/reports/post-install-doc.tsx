@@ -8,7 +8,7 @@ import { loadCircuitReport, summarize } from "./report-data";
 import { PrintButton } from "./report-shared";
 import { BackButton } from "@/components/back-button";
 import { StatusChip } from "@/components/ui";
-import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend, pct } from "./report-format";
+import { BAND_TONE, DaysGrid, ExclusionNotes, ReportLegend } from "./report-format";
 
 
 type Report = NonNullable<Awaited<ReturnType<typeof loadCircuitReport>>>;
@@ -48,10 +48,10 @@ export function PostInstallDoc({ report, backHref }: { report: Report; backHref:
       ? "No savings figure can be computed yet."
       : isCombinedDemo
         ? `This demo is one of ${liveSiblings.length} on this circuit — their mean is what produces the confirmed benchmark of ${
-            circuit.benchmarkSavingsPct !== null ? `${circuit.benchmarkSavingsPct.toFixed(1)}%` : "—"
+            circuit.benchmarkSavingsPct !== null ? `${circuit.benchmarkSavingsPct.toFixed(2)}%` : "—"
           }, fixed for the contract term. This demo's own figure is not judged against the ${BENCHMARK_MIN_PCT}–${BENCHMARK_MAX_PCT}% band on its own.`
         : circuit.benchmarkSavingsPct !== null
-          ? `Inside the ${BENCHMARK_MIN_PCT}–${BENCHMARK_MAX_PCT}% band a valid benchmark must land in. The confirmed benchmark of ${circuit.benchmarkSavingsPct.toFixed(1)}% is fixed for the contract term.`
+          ? `Inside the ${BENCHMARK_MIN_PCT}–${BENCHMARK_MAX_PCT}% band a valid benchmark must land in. The confirmed benchmark of ${circuit.benchmarkSavingsPct.toFixed(2)}% is fixed for the contract term.`
           : summary.savingsPct >= BENCHMARK_MIN_PCT && summary.savingsPct <= BENCHMARK_MAX_PCT
             ? `Inside the ${BENCHMARK_MIN_PCT}–${BENCHMARK_MAX_PCT}% band a valid benchmark must land in.`
             : `Outside the ${BENCHMARK_MIN_PCT}–${BENCHMARK_MAX_PCT}% band a valid benchmark must land in — routed to review rather than confirmed; no benchmark is written until that review resolves.`;
@@ -103,7 +103,7 @@ export function PostInstallDoc({ report, backHref }: { report: Report; backHref:
                 className="num text-[46px] font-bold leading-none tracking-[-0.02em]"
                 title={summary.savingsPct !== null ? `${summary.savingsPct.toFixed(2)}%` : undefined}
               >
-                {summary.savingsPct === null ? "—" : pct(summary.savingsPct)}
+                {summary.savingsPct === null ? "—" : `${summary.savingsPct.toFixed(2)}%`}
               </span>
               {/* The band chip judges a figure against the 60-80% band a
                   CONFIRMED benchmark must land in — not meaningful for one

@@ -69,6 +69,7 @@ export type TraceOverview = {
   money: {
     beforeKwhPerDay: number;
     demoLights: number;
+    kept: { count: number; kwhPerDay: number; label: string } | null;
     totalLights: number;
     days: number;
     monthKwh: number;
@@ -124,6 +125,8 @@ export type TraceInput = {
     baselineKwh: number;
     savedKwh: number;
     savedValue: number;
+    /** Fixtures left unreplaced at the demo: their draw comes off the before figure, their count off the lights it is divided by. */
+    kept?: { count: number; kwhPerDay: number; label: string } | null;
   } | null;
   /** How the agreement sets FirsThing's fee, for the month (2026-12-02): a share of the saving, or a fixed amount. */
   terms?: { pricingModel: string; societySharePct: number | null; lumpSumMonthlyFee: number | null; additionalCharges?: AdditionalCharge[]; tolerancePct?: number | null } | null;
@@ -317,16 +320,23 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   let moneyFormula: string | undefined;
   if (i.estimate) {
     const e = i.estimate;
-    const perLight = e.demoLightCount > 0 ? e.baselineKwhPerDayUsed / e.demoLightCount : 0;
+    const k = e.kept ?? null;
+    const lights = k ? e.demoLightCount - k.count : e.demoLightCount;
+    const before = k ? e.baselineKwhPerDayUsed - k.kwhPerDay : e.baselineKwhPerDayUsed;
+    const perLight = lights > 0 ? before / lights : 0;
+    const perLightExpr = k ? `(${f2(e.baselineKwhPerDayUsed)} − ${f2(k.kwhPerDay)}) ÷ ${num(lights)}` : `${f2(e.baselineKwhPerDayUsed)} ÷ ${num(lights)}`;
     money.push(
       { label: `${meta.figureLabel}, per demo lights`, value: `${f2(e.baselineKwhPerDayUsed)} kWh/day`, note: `${num(e.demoLightCount)} lights` },
-      { label: "Per light", value: `${perLight.toFixed(4)} kWh/day`, note: `${f2(e.baselineKwhPerDayUsed)} ÷ ${num(e.demoLightCount)}` },
-      { label: "Whole installation, this month", value: `${f2(e.baselineKwh)} kWh`, note: `${f2(e.baselineKwhPerDayUsed)} ÷ ${num(e.demoLightCount)} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} days` },
+      ...(k
+        ? [{ label: "Kept on the circuit, not replaced", value: `${f2(k.kwhPerDay)} kWh/day`, note: `${k.label} — off the before figure; ${num(lights)} lights replaced` }]
+        : []),
+      { label: "Per light", value: `${perLight.toFixed(4)} kWh/day`, note: perLightExpr },
+      { label: "Whole installation, this month", value: `${f2(e.baselineKwh)} kWh`, note: `${perLightExpr} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} days` },
       { label: "Saved at the contracted benchmark", value: `${f2(e.savedKwh)} kWh`, note: `${f2(e.baselineKwh)} × ${f2(i.contractedBenchmarkPct)}%` },
       { label: "Unit rate", value: `₹${f2(e.unitElectricityRate)} / kWh` },
       { label: "Saved this month (as reported)", value: inr(e.savedValue), note: `${f2(e.savedKwh)} × ₹${f2(e.unitElectricityRate)}`, key: true },
     );
-    moneyFormula = `${f2(e.baselineKwhPerDayUsed)} ÷ ${num(e.demoLightCount)} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} d × ${f2(i.contractedBenchmarkPct)}% × ₹${f2(e.unitElectricityRate)} = ${inr(e.savedValue)}`;
+    moneyFormula = `${perLightExpr} × ${num(e.totalLightCount)} lights × ${e.daysInMonth} d × ${f2(i.contractedBenchmarkPct)}% × ₹${f2(e.unitElectricityRate)} = ${inr(e.savedValue)}`;
   }
   // FirsThing's fee, CALCULATED from the agreement (2026-12-02, user-asked):
   // a share of the saved value, or the agreed fixed amount. The released
@@ -497,7 +507,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
     saving: { measuredPct: recomputed, countedDays: counted.length, recordedDays: i.days.length, averageKwh: avg, agreedPct: agreed, tolerancePct: tol, side },
     money:
       e && agreed !== null
-        ? { beforeKwhPerDay: e.baselineKwhPerDayUsed, demoLights: e.demoLightCount, totalLights: e.totalLightCount, days: e.daysInMonth, monthKwh: e.baselineKwh, pct: agreed, savedKwh: e.savedKwh, rate: e.unitElectricityRate, savedValue: e.savedValue }
+        ? { beforeKwhPerDay: e.baselineKwhPerDayUsed, demoLights: e.demoLightCount, kept: e.kept ?? null, totalLights: e.totalLightCount, days: e.daysInMonth, monthKwh: e.baselineKwh, pct: agreed, savedKwh: e.savedKwh, rate: e.unitElectricityRate, savedValue: e.savedValue }
         : null,
     split:
       e && baseFee !== null

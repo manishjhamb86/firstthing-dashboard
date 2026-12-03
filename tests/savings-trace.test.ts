@@ -99,6 +99,27 @@ describe("buildSavingsTrace", () => {
     expect(m.formula).toContain("1,180 lights");
     expect(m.rows.find((r) => r.key)?.value).toContain("₹74,000.00");
   });
+  it("takes the fixtures kept at the demo off the before figure and the light count", () => {
+    const t = buildSavingsTrace(
+      input({
+        estimate: {
+          baselineKwhPerDayUsed: 20.37,
+          demoLightCount: 47,
+          kept: { count: 2, kwhPerDay: 0.86, label: "2 × Surface Light 18W" },
+          totalLightCount: 2362,
+          daysInMonth: 30,
+          unitElectricityRate: 6.67,
+          baselineKwh: ((20.37 - 0.86) / 45) * 2362 * 30,
+          savedKwh: 0,
+          savedValue: 0,
+        },
+      }),
+    );
+    const m = step(t, "money");
+    expect(m.formula).toContain("(20.37 − 0.86) ÷ 45 × 2,362 lights");
+    expect(m.rows.some((r) => r.label === "Kept on the circuit, not replaced")).toBe(true);
+    expect(t.overview?.money?.kept?.count).toBe(2);
+  });
   it("calculates FirsThing's fee from the agreement's share and checks it against the bill", () => {
     const est = { baselineKwhPerDayUsed: 35.56, demoLightCount: 76, totalLightCount: 1180, daysInMonth: 30, unitElectricityRate: 6.3, baselineKwh: 16565.18, savedKwh: 10545.14, savedValue: 66434.36 };
     const bill = { baselineKwhPerDay: 36.48, savingsAgainst: "theoretical" as const, measuredSavingsPct: 65, benchmarkSavingsPct: 62.06, savedKwh: 10545.14, savedValue: 66434.36, amount: 29895.46, coverageDays: 30 };

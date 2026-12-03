@@ -146,8 +146,9 @@ function Overview({ o }: { o: TraceOverview }) {
           title="What the whole installation saved"
           text={
             <>
-              The demo lights&rsquo; use, scaled to all {o.money.totalLights.toLocaleString("en-IN")} lights for the month, at the {pct(o.money.pct)} agreed
-              saving and the ₹{o.money.rate.toFixed(2)} unit rate.
+              The demo lights&rsquo; use
+              {o.money.kept && <> — less the {o.money.kept.label} kept on the circuit, over the {(o.money.demoLights - o.money.kept.count).toLocaleString("en-IN")} lights replaced —</>}{" "}
+              scaled to all {o.money.totalLights.toLocaleString("en-IN")} lights for the month, at the {pct(o.money.pct)} agreed saving and the ₹{o.money.rate.toFixed(2)} unit rate.
             </>
           }
           value={inr(o.money.savedValue)}
@@ -155,7 +156,15 @@ function Overview({ o }: { o: TraceOverview }) {
         >
           <div className="num flex flex-wrap items-center gap-2 text-[14px]">
             <Chip>
-              {kwh(o.money.beforeKwhPerDay)} ÷ {o.money.demoLights.toLocaleString("en-IN")}
+              {o.money.kept ? (
+                <>
+                  ({kwh(o.money.beforeKwhPerDay)} − {kwh(o.money.kept.kwhPerDay)}) ÷ {(o.money.demoLights - o.money.kept.count).toLocaleString("en-IN")}
+                </>
+              ) : (
+                <>
+                  {kwh(o.money.beforeKwhPerDay)} ÷ {o.money.demoLights.toLocaleString("en-IN")}
+                </>
+              )}
             </Chip>
             <Op>×</Op>
             <Chip>{o.money.totalLights.toLocaleString("en-IN")} lights</Chip>

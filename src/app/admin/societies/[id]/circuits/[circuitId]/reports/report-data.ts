@@ -14,6 +14,7 @@ import {
   savingsBand,
   savingsPct,
   exclusionFromDevices,
+  excludedKwhAt,
   type Exclusion,
   expectedDailyKwh,
   theoreticalDailyKwh,
@@ -331,6 +332,23 @@ export function monthlyEstimate(
   const demoBefore = rawBefore === null ? null : Math.round(rawBefore * 100) / 100;
   const totalLightCount = totalLights(c.representedLightCount, report.demoLights);
   const daysInMonth = daysInPeriod(month);
+  // Fixtures left on the circuit unreplaced at the demo (2026-12-03, user-
+  // caught on a 47-light demo with 2 surface lights kept): the "before"
+  // figure includes their draw, but they are not part of the lights the
+  // installation stands for. Their share comes off first and the per-light
+  // figure is over the replaced lights only — (20.37 − 0.86) ÷ 45, never
+  // 20.37 ÷ 47. The same rule the bill's own stats already apply.
+  const ex = report.exclusion;
+  const keptCount = ex.keptLike.reduce((n, k) => n + k.count, 0) + ex.keptOther.reduce((n, k) => n + k.count, 0);
+  const keptKwh = demoBefore === null || keptCount === 0 ? 0 : Math.round(excludedKwhAt(demoBefore, ex) * 100) / 100;
+  const kept =
+    demoLightCount !== null && keptCount > 0 && keptCount < demoLightCount && demoBefore !== null && keptKwh < demoBefore
+      ? {
+          count: keptCount,
+          kwhPerDay: keptKwh,
+          label: [...ex.keptLike, ...ex.keptOther].map((k) => `${k.count} × ${k.name}`).join(", "),
+        }
+      : null;
   const estimate =
     c.preInstallBaseline !== null &&
     demoBefore !== null &&
@@ -339,8 +357,8 @@ export function monthlyEstimate(
     c.benchmarkSavingsPct !== null &&
     unitRate !== null
       ? fullInstallSavingsEstimate({
-          demoBaselineKwhPerDay: demoBefore,
-          demoLightCount,
+          demoBaselineKwhPerDay: kept ? demoBefore - kept.kwhPerDay : demoBefore,
+          demoLightCount: kept ? demoLightCount - kept.count : demoLightCount,
           totalLightCount,
           benchmarkSavingsPct: c.benchmarkSavingsPct,
           daysInMonth,
@@ -351,7 +369,7 @@ export function monthlyEstimate(
     estimate,
     inputs:
       estimate && demoBefore !== null && demoLightCount !== null && unitRate !== null
-        ? { baselineKwhPerDayUsed: demoBefore, demoLightCount, totalLightCount, daysInMonth, unitElectricityRate: unitRate }
+        ? { baselineKwhPerDayUsed: demoBefore, demoLightCount, totalLightCount, daysInMonth, unitElectricityRate: unitRate, kept }
         : null,
   };
 }

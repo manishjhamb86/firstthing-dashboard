@@ -1,4 +1,4 @@
-import { S3Client } from "@aws-sdk/client-s3";
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 // Ported unchanged from archive/src/lib/s3.ts — the pattern was proven
 // against the real bucket (see PROJECT_CONTEXT.md's Architecture Decisions)
@@ -50,4 +50,20 @@ export const S3_BUCKET = process.env.AWS_S3_BUCKET!;
 export function publicS3Url(key: string) {
   const prefixed = KEY_PREFIX && !key.startsWith(KEY_PREFIX) ? `${KEY_PREFIX}${key}` : key;
   return `https://${S3_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${prefixed}`;
+}
+
+/**
+ * Whether a stored file is actually in the bucket (2026-12-04, user-caught:
+ * the data import recorded agreement paths whose PDFs were never uploaded, so
+ * their links answered AccessDenied — S3's reply for a missing key when the
+ * caller cannot list the bucket). null = could not tell (network, config).
+ */
+export async function s3ObjectExists(key: string): Promise<boolean | null> {
+  try {
+    await s3.send(new HeadObjectCommand({ Bucket: S3_BUCKET, Key: key }));
+    return true;
+  } catch (e) {
+    const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    return status === 403 || status === 404 ? false : null;
+  }
 }

@@ -213,8 +213,6 @@ export function describeExclusion(
   const removedOther = ex.removedOther ?? [];
   const removedLikeCount = sum(removedLike);
   const rest = before === null ? null : likeRemainder(before, ex);
-  const likeTerm = (n: number) =>
-    ex.likeUniform ? `÷ ${ex.likeLights} × ${n}` : `× their share of the like lights' rated load`;
 
   if (ex.keptOther.length > 0) {
     const what = ex.keptOther.map((k) => `${k.count} × ${k.name}`).join(", ");
@@ -223,10 +221,18 @@ export function describeExclusion(
     );
   }
   if (keptLikeCount > 0) {
-    const names = ex.keptLike.map((k) => k.name).join(", ");
+    // Named by count and kind, never "N of the <all lights> <one kind>"
+    // (2026-12-04, user-caught: "2 of the 47 Surface Light 18W" on a circuit
+    // with 5 surface lights and 42 tubes).
+    const what = ex.keptLike.map((k) => `${k.count} × ${k.name}`).join(", ");
+    const replaced = replacedLikeLights(ex);
+    const verb = keptLikeCount === 1 ? "was" : "were";
+    const part = ex.likeUniform
+      ? `÷ ${ex.likeLights} × ${keptLikeCount}`
+      : `× ${(ex.share * 100).toFixed(2)}% (${keptLikeCount === 1 ? "its" : "their"} part of the ${ex.likeLights} lights' rated load)`;
     lines.push(
-      `${keptLikeCount} of the ${ex.likeLights} ${names} ${keptLikeCount === 1 ? "was" : "were"} kept, not replaced. ${keptLikeCount === 1 ? "It is" : "They are"} the same kind as the lights that were replaced, so ${keptLikeCount === 1 ? "its" : "their"} share of what the meter measured comes off` +
-        (rest === null ? `: the before figure ${likeTerm(keptLikeCount)}.` : `: ${f2(rest)} ${likeTerm(keptLikeCount)} = ${f2(rest * ex.share)} kWh/day.`),
+      `${what} ${verb} kept on the circuit, not replaced — ${replaced} of the ${ex.likeLights} lights were. ${keptLikeCount === 1 ? "It is a kind" : "They are a kind"} of light that was also replaced, so ${keptLikeCount === 1 ? "its" : "their"} part of what the meter measured comes off` +
+        (rest === null ? `: the before figure ${part}.` : `: ${f2(rest)} ${part} = ${f2(rest * ex.share)} kWh/day.`),
     );
   }
   if (removedOther.length > 0 || removedLikeCount > 0) {

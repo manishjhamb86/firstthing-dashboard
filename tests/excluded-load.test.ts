@@ -110,7 +110,7 @@ describe("everything else reads the same rule", () => {
 describe("the explanation says what was done, with the figures", () => {
   it("Hyde Park", () => {
     const d = describeExclusion(hydePark, 28.6633, 12.53);
-    expect(d.lines[0]).toMatch(/8 of the 63 Tube light 20W were kept, not replaced/);
+    expect(d.lines[0]).toMatch(/8 × Tube light 20W were kept on the circuit, not replaced — 55 of the 63 lights were/);
     expect(d.lines[0]).toMatch(/28\.66 ÷ 63 × 8 = 3\.64 kWh\/day/);
     expect(d.formula).toMatch(/\(28\.66 − 12\.53\) ÷ \(28\.66 − 3\.64\) = 64\.5%/);
     expect(d.formula).toMatch(/55 lights that were replaced/);

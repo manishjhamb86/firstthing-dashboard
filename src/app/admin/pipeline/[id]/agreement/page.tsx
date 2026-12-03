@@ -14,7 +14,7 @@ import { ALLOWED_TOLERANCE_PCT, termPricedLights, type OfferCircuitTerm } from "
 import { CorrectTermsForm } from "../offer/correct-terms-form";
 import { Card, CardTitle, EmptyState, PageHeader, StatusChip } from "@/components/ui";
 import { CONTRACT_STATUS, statusMeta } from "@/lib/status-maps";
-import { publicS3Url } from "@/lib/s3";
+import { publicS3Url, s3ObjectExists } from "@/lib/s3";
 import { monitoringStart } from "@/lib/monitoring";
 import {
   ActivateContractForm,
@@ -63,6 +63,9 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
 
   const agreement = pipeline.agreement;
   const contract = pipeline.contract;
+  // A recorded file that is not in the bucket (the data import's agreements)
+  // gets a plain statement and an upload, never a link that fails.
+  const scanMissing = agreement?.executedS3Key ? (await s3ObjectExists(agreement.executedS3Key)) === false : false;
   const contractStatus = contract ? statusMeta(CONTRACT_STATUS, contract.status) : null;
   const currentTerms = contract?.versions[0] ?? null;
   // Billing start (2026-09-30, user-asked) — the completion certificate's
@@ -221,7 +224,12 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                     <td>Executed scan uploaded</td>
                     <td>{stepChip(agreement.uploadedAt)}</td>
                     <td>
-                      {agreement.executedS3Key && (
+                      {agreement.executedS3Key && scanMissing && (
+                        <span className="text-sm" style={{ color: "var(--bad-fg)" }}>
+                          {agreement.executedFileName} — the file was never uploaded to storage. Upload the signed copy below.
+                        </span>
+                      )}
+                      {agreement.executedS3Key && !scanMissing && (
                         <a
                           href={publicS3Url(agreement.executedS3Key)}
                           target="_blank"
@@ -243,6 +251,16 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
               for. The upload while the scan is outstanding, then activation
               takes its place rather than reappearing at the foot of the page
               (user-asked 2026-08-20). */}
+          {canEdit && scanMissing && (
+            <Card className="p-5">
+              <CardTitle>Upload the signed agreement</CardTitle>
+              <p className="text-sm text-[var(--text-muted)] mt-1 mb-4">
+                This agreement was recorded with a file name, but the PDF itself never reached storage, so its link
+                cannot open. Upload the signed copy — it is filed under the society&apos;s documents too.
+              </p>
+              <ExecutedUploadForm pipelineId={pipeline.id} societyName={pipeline.society.name} />
+            </Card>
+          )}
           {canEdit && !agreement.executedS3Key ? (
             <Card className="p-5">
               <CardTitle>Upload the executed agreement</CardTitle>

@@ -171,12 +171,13 @@ describe("the circuit's figures from its demos", () => {
   });
   it("Urban Casa: different lights add their baselines; the benchmark is the mean of the percentages", () => {
     const f = deriveCircuitFigures([
-      demo({ id: "a", sequence: 1, meteredLightCount: 100, preAverage: 24.53, postAverage: 24.53 * (1 - 0.4828) }),
-      demo({ id: "b", sequence: 2, combine: "batch", meteredLightCount: 22, preAverage: 12.49, postAverage: 12.49 * (1 - 0.8516) }),
+      demo({ id: "a", sequence: 1, meteredLightCount: 100, preAverage: 24.53, postAverage: 12.69 }),
+      demo({ id: "b", sequence: 2, combine: "batch", meteredLightCount: 22, preAverage: 12.49, postAverage: 1.85 }),
     ]);
     expect(f.baseline).toBeCloseTo(37.02, 10);
     expect(f.meteredLightCount).toBe(122);
-    expect(f.benchmark.pct).toBeCloseTo(66.72, 10);
+    // Each demo's saving from its averages as shown, then their mean.
+    expect(f.benchmark.pct).toBeCloseTo((((24.53 - 12.69) / 24.53) * 100 + ((12.49 - 1.85) / 12.49) * 100) / 2, 10);
   });
   it("a rerun of the same lights averages the baseline", () => {
     const f = deriveCircuitFigures([

@@ -146,8 +146,13 @@ export type CircuitFigures = {
  * comes off both the before and after averages, so the saving is
  * (pre − post) / (pre − X).
  */
-export function demoSavingsPct(pre: number | null, post: number | null, ex?: Exclusion): number | null {
-  if (pre === null || post === null) return null;
+export function demoSavingsPct(rawPre: number | null, rawPost: number | null, ex?: Exclusion): number | null {
+  if (rawPre === null || rawPost === null) return null;
+  // Worked from the averages at the two places they are shown (2026-12-03,
+  // the user's rule): (23.80 − 7.83) ÷ 23.80 = 67.10%, never an unseen
+  // 23.798333 giving 67.09%.
+  const pre = Math.round(rawPre * 100) / 100;
+  const post = Math.round(rawPost * 100) / 100;
   const replacedPre = pre - excludedKwhAt(pre, ex);
   if (replacedPre <= 0) return null;
   return ((pre - post) / replacedPre) * 100;

@@ -113,3 +113,10 @@ describe("baselineLightCount", () => {
     expect(baselineLightCount([])).toBeNull();
   });
 });
+
+import { demoSavingsPct } from "@/lib/circuit-demos";
+describe("demoSavingsPct", () => {
+  it("works from the averages as shown, to two places", () => {
+    expect(demoSavingsPct(23.798333, 7.831429)).toBeCloseTo(67.1008, 4);
+  });
+});

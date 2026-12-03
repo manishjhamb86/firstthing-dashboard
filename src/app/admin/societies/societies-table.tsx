@@ -41,7 +41,7 @@ export function SocietiesTable({
   const [query, setQuery] = useState(initialQuery);
   const [tab, setTab] = useState<Tab>((STATUS_TABS as readonly string[]).includes(initialTab) ? (initialTab as Tab) : "active");
   const [sortKey, setSortKey] = useState<SortKey>("started");
-  const [dir, setDir] = useState<SortDir>("desc");
+  const [dir, setDir] = useState<SortDir>("asc");
 
   function remember(q: string, t: Tab) {
     const params = new URLSearchParams();

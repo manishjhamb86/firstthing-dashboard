@@ -57,7 +57,8 @@ export function startedOn(r: SocietyRow): { date: string; kind: "billing" | "sig
 
 /** Text starts from the front; figures and dates from the far end. */
 export function firstDirection(key: SortKey): SortDir {
-  return key === "name" || key === "status" || key === "serviceLines" ? "asc" : "desc";
+  // Billing from starts oldest first (2026-12-03, user-asked).
+  return key === "name" || key === "status" || key === "serviceLines" || key === "started" ? "asc" : "desc";
 }
 
 const STATUS_ORDER = ["active", "prospect", "suspended", "terminated"];

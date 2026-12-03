@@ -76,7 +76,7 @@ export default async function SocietiesPage({
     <>
       <PageHeader
         title="Societies"
-        subtitle="Societies billing now, newest billing start first — choose All or a status to see the rest. Click a heading to sort by it."
+        subtitle="Societies billing now, oldest billing start first — choose All or a status to see the rest. Click a heading to sort by it."
         action={
           <Link href="/admin/societies/new" className="btn-primary">
             New society

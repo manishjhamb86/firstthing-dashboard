@@ -141,6 +141,9 @@ export async function uploadExecutedAgreement(
   if (!agreement) return { error: "Prepare the agreement first." };
   if (!agreement.signedAt) return { error: "Record the physical signature before uploading the executed scan." };
   if (!input.s3Key) return { error: "Attach the scanned document." };
+  // Shown and downloaded under the agreement naming convention, not the
+  // name the file happened to have on someone's computer (2026-12-04).
+  const fileName = input.s3Key.split("/").pop() || input.fileName;
   if (input.hasDeviation && !input.deviationNote.trim()) {
     return { error: "Describe how the signed document differs from the accepted offer." };
   }
@@ -149,7 +152,7 @@ export async function uploadExecutedAgreement(
     where: { pipelineId },
     data: {
       executedS3Key: input.s3Key,
-      executedFileName: input.fileName,
+      executedFileName: fileName,
       uploadedAt: new Date(),
       uploadedById: session.user.id,
       hasDeviation: input.hasDeviation,
@@ -169,7 +172,7 @@ export async function uploadExecutedAgreement(
     societyId: pipeline.societyId,
     docType: "agreement",
     s3Key: input.s3Key,
-    fileName: input.fileName,
+    fileName,
     contentType: input.contentType,
     byteSize: input.byteSize,
     period: input.period,

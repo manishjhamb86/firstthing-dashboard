@@ -83,6 +83,32 @@ export function slugifySociety(name: string): string {
   return name.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+/**
+ * A society's name as one hyphenated word per part, each part starting with a
+ * capital: "Gaur Saundaryam" → "Gaur-Saundaryam", "ATS Greens Paradiso" →
+ * "ATS-Greens-Paradiso" (the rest of each word kept as written, so an
+ * acronym stays an acronym). The agreement file convention (2026-12-04, the
+ * user's rule).
+ */
+export function titleHyphen(name: string): string {
+  return name
+    .trim()
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join("-");
+}
+
+/**
+ * Every agreement file is named the same way (2026-12-04, the user's rule):
+ * "<Society-In-Title-Case>-Agreement-<signing date YYYY-MM-DD>.pdf", hyphens
+ * throughout. A second file for the same society and date takes "-v2" so it
+ * never overwrites the first; the first takes no suffix.
+ */
+export function agreementFileName(society: string, date: string, version = 1, extension = "pdf"): string {
+  return `${titleHyphen(society)}-Agreement-${date}${version > 1 ? `-v${version}` : ""}.${extension}`;
+}
+
 export function buildDocumentKey(params: {
   society: string;
   // INV-04: always an explicit user selection, never inferred from the file,
@@ -95,6 +121,11 @@ export function buildDocumentKey(params: {
   extension: string; // no leading dot
 }): string {
   const society = slugifySociety(params.society);
+  if (params.docType === "agreement") {
+    const v = /^v(\d+)$/.exec(params.identifier ?? "");
+    const fileName = agreementFileName(params.society, params.dateLabel, v ? Number(v[1]) : 1, params.extension);
+    return `Documents/${society}/${params.month}/${DOC_TYPE_FOLDER.agreement}/${fileName}`;
+  }
   const identifier = params.identifier ? `_${params.identifier.replace(/[^a-zA-Z0-9-]+/g, "-")}` : "";
   const fileName = `${society}_${DOC_TYPE_LABEL[params.docType]}_${params.dateLabel}${identifier}.${params.extension}`;
   return `Documents/${society}/${params.month}/${DOC_TYPE_FOLDER[params.docType]}/${fileName}`;

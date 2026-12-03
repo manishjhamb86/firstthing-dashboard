@@ -151,7 +151,7 @@ export async function presignDocument(input: {
       society: society.name,
       month: period,
       docType: spec.id as DocType,
-      dateLabel: issued ? input.issuedAt!.replace("T", "_").replace(":", "") : period,
+      dateLabel: issued ? input.issuedAt!.replace("T", "_").replace(":", "") : spec.id === "agreement" ? await agreementSignedOn(input.contextId, period) : period,
       identifier: `v${next}`,
       extension: extensionOf(input.fileName) || "bin",
     });
@@ -171,6 +171,22 @@ export async function presignDocument(input: {
     extension: extensionOf(input.fileName) || "bin",
   });
   return await presign(key, input.contentType, actor.id, spec.id);
+}
+
+/**
+ * The date an agreement file is named by: the signing date of the society's
+ * agreement signed in that month, else the month itself when none is on
+ * record (2026-12-04, the agreement naming convention).
+ */
+async function agreementSignedOn(societyId: string, period: string): Promise<string> {
+  const from = new Date(`${period}-01T00:00:00Z`);
+  const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
+  const a = await db.agreement.findFirst({
+    where: { pipeline: { societyId }, signedAt: { gte: from, lt: to } },
+    orderBy: { signedAt: "desc" },
+    select: { signedAt: true },
+  });
+  return a?.signedAt ? a.signedAt.toISOString().slice(0, 10) : period;
 }
 
 async function presign(key: string, contentType: string, actorId: string, docTypeId: string): Promise<Presigned> {
@@ -268,7 +284,8 @@ export async function fileStoredDocumentForSociety(input: {
       version,
       contentSha256,
       s3Key: input.s3Key,
-      fileName: input.fileName,
+      // An agreement is shown under its naming convention (2026-12-04).
+      fileName: input.docType === "agreement" ? input.s3Key.split("/").pop() || input.fileName : input.fileName,
       contentType: input.contentType,
       byteSize: input.byteSize,
       uploadedById: input.actorId,

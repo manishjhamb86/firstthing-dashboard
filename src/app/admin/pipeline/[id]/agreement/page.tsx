@@ -258,7 +258,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                 This agreement was recorded with a file name, but the PDF itself never reached storage, so its link
                 cannot open. Upload the signed copy — it is filed under the society&apos;s documents too.
               </p>
-              <ExecutedUploadForm pipelineId={pipeline.id} societyName={pipeline.society.name} />
+              <ExecutedUploadForm pipelineId={pipeline.id} societyName={pipeline.society.name} signedOn={agreement.signedAt ? agreement.signedAt.toISOString().slice(0, 10) : null} />
             </Card>
           )}
           {canEdit && !agreement.executedS3Key ? (
@@ -268,7 +268,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                 A hard gate — the deal cannot advance to installation without it, because installation
                 commits FirsThing&apos;s own capital.
               </p>
-              <ExecutedUploadForm pipelineId={pipeline.id} societyName={pipeline.society.name} />
+              <ExecutedUploadForm pipelineId={pipeline.id} societyName={pipeline.society.name} signedOn={agreement.signedAt ? agreement.signedAt.toISOString().slice(0, 10) : null} />
             </Card>
           ) : canEdit && !contract ? (
             <Card className="p-5">

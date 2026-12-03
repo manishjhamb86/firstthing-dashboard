@@ -82,9 +82,12 @@ export function StepButton({
 export function ExecutedUploadForm({
   pipelineId,
   societyName,
+  signedOn = null,
 }: {
   pipelineId: string;
   societyName: string;
+  /** The signing date, YYYY-MM-DD — what the file is named by (2026-12-04). */
+  signedOn?: string | null;
 }) {
   const [file, setFile] = useState<File | null>(null);
   // INV-04 — the document's period is chosen, never inferred.
@@ -105,7 +108,8 @@ export function ExecutedUploadForm({
         society: societyName,
         month: period,
         docType: "agreement",
-        dateLabel: period,
+        // Named by the signing date: <Society>-Agreement-YYYY-MM-DD.pdf.
+        dateLabel: signedOn ?? period,
       });
       startTransition(async () => {
         const r = await uploadExecutedAgreement(pipelineId, {

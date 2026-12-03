@@ -10144,3 +10144,22 @@ registry/Inventory buttons went into the tabs.
 
 Verified on dev in a browser: every new and renamed page 200 with no console errors, tabs on every society
 page, no sideways scroll at 390px on Savings reports. 1,764 unit tests, `tsc`/`lint` clean.
+
+## Agreement files follow one name (2026-12-04) — user's rule
+
+Every agreement file is named `<Society-In-Title-Case>-Agreement-<signing date YYYY-MM-DD>.pdf`, hyphens
+throughout (`agreementFileName`/`titleHyphen` in `src/lib/document-keys.ts`; acronyms kept, e.g.
+`ATS-Greens-Paradiso`). The executed-agreement upload names the file by the agreement's signing date; an
+agreement filed from Documents takes the signing date of the society's agreement signed in that month, else
+the month. The stored file name follows the key, not the uploader's own file name. A second file for the
+same society and date takes `-v2`.
+
+Applied to production the same day by `scripts/rename-agreement-files.ts` (backup
+`~/firsthing-backups/prod-before-agreement-rename-20261204-0057.dump`): 52 objects copied to their new names
+in the same folders, 80 rows (30 agreements, 50 filed copies) repointed, every one checked to open. 17 filed
+copies with no signing date on record keep the month. The old objects stay in the bucket — the app's
+credentials cannot delete.
+
+Same day: the 10 data-import agreements whose PDFs were never uploaded (their links answered S3's
+AccessDenied, its reply for a missing key) were re-uploaded by the user after the agreement page learned to
+check the file is in the bucket and offer the upload when it is not (`s3ObjectExists` in `src/lib/s3.ts`).

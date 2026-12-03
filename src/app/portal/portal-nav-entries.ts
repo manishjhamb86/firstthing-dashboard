@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   MessageSquareQuote,
+  PiggyBank,
   Receipt,
   ShieldCheck,
   Zap,
@@ -31,6 +32,7 @@ import type { PortalNavEntry } from "./portal-shell";
  */
 export const PORTAL_NAV_ICONS = {
   dashboard: LayoutDashboard,
+  savings: PiggyBank,
   electricity: Zap,
   water: Droplets,
   pumpRoom: Gauge,
@@ -56,6 +58,10 @@ export const PORTAL_NAV_ICONS = {
  */
 export function portalNavEntries(grants: Set<PortalGrant>): PortalNavEntry[] {
   return [
+    // Savings, electricity and water together (2026-12-03, user-asked).
+    ...(grants.has("electricity") || grants.has("water_tanks")
+      ? [{ key: "savings" as const, href: "/portal/savings", label: "Savings" }]
+      : []),
     ...(grants.has("electricity")
       ? [{ key: "electricity" as const, href: "/portal/electricity", label: "Electricity" }]
       : []),

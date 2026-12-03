@@ -68,7 +68,7 @@ export function PortalShell({
   // bar with an empty slot. Labels stay the sidebar's own ("Electricity",
   // not the mockup's "Savings") so the tab bar and the "More" sheet never
   // name the same destination two different things.
-  const TAB_PRIORITY: PortalNavKey[] = ["electricity", "documents", "billing", "water", "inventory", "support", "admin"];
+  const TAB_PRIORITY: PortalNavKey[] = ["savings", "electricity", "documents", "billing", "water", "inventory", "support", "admin"];
   const primary = TAB_PRIORITY.map((key) => entries.find((e) => e.key === key))
     .filter((e): e is PortalNavEntry => e !== undefined)
     .slice(0, 2);

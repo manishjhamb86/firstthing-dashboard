@@ -75,7 +75,7 @@ export function SavingsView({ elec, water, lights, waterSince }: { elec: Series 
             <TotalSide colour="#849dff" label="Electricity" amount={e ? inr(e.savedValue) : "—"} sub={e ? `${pct(e.pct)} saved` : "not shown by this period"} />
           )}
           {water && (
-            <TotalSide colour="#2fc4ae" label="Water" amount={w ? inr(w.savedValue) : "—"} sub={w ? `${pct(w.pct)} saved` : "no hourly readings"} />
+            <TotalSide colour="#2fc4ae" label="Pump room" amount={w ? inr(w.savedValue) : "—"} sub={w ? `${pct(w.pct)} saved` : "no hourly readings"} />
           )}
         </div>
       </section>
@@ -97,8 +97,8 @@ export function SavingsView({ elec, water, lights, waterSince }: { elec: Series 
           key={`w-${period}`}
           icon={<Droplets size={18} aria-hidden="true" />}
           tone="water"
-          title="Water"
-          subtitle={waterSince ? "Pump room automation" : "Pump room"}
+          title="Pump room savings"
+          subtitle={waterSince ? "Electricity saved by pump automation" : "Electricity saved by the pump room"}
           pctCaption="less electricity per kilolitre pumped"
           series={w}
           empty={period === "hour" ? "The pump room sends one report a day, so there's no hour-by-hour view." : "No figures for this period yet."}

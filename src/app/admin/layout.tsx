@@ -1,3 +1,4 @@
+import { isOperations } from "@/lib/admin-teams";
 import { resolveTheme } from "@/lib/resolve-theme";
 import { resolveAdmin } from "@/lib/admin-permissions";
 import { AppShell } from "@/components/app-shell";
@@ -95,6 +96,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       showFounders={perms.includes("view_founder_dashboard")}
       showVisitApprovals={perms.includes("approve_visits")}
       showRelease={perms.includes("release_billing")}
+      showOperations={admin ? isOperations(admin.team) : false}
       approvals={approvals}
       jumpSocieties={societies}
     >

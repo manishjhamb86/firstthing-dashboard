@@ -15,6 +15,7 @@ import {
   ListChecks,
   ShieldCheck,
   Flag,
+  HardHat,
 } from "lucide-react";
 import { DemoModeToggle } from "@/components/demo-mode-toggle";
 import { NotificationBell } from "@/components/notification-bell";
@@ -54,6 +55,7 @@ export function AppShell({
   showFounders,
   showVisitApprovals = false,
   showRelease = false,
+  showOperations = false,
   approvals = { corrections: 0, dates: 0, visits: 0, release: 0 },
   jumpSocieties = [],
   demoMode = false,
@@ -83,6 +85,8 @@ export function AppShell({
   showVisitApprovals?: boolean;
   /** The accountant's release queue (release_billing only). */
   showRelease?: boolean;
+  /** Operations team — the water tank API settings. */
+  showOperations?: boolean;
   approvals?: ApprovalCounts;
   jumpSocieties?: JumpSociety[];
   children: ReactNode;
@@ -103,6 +107,7 @@ export function AppShell({
     pipeline: showPipeline,
     field: showField,
     superAdmin,
+    operations: showOperations,
   });
 
   const corrections = approvals.corrections;
@@ -118,79 +123,86 @@ export function AppShell({
     // Everyone's own work — not permission-gated.
     { href: "/admin/tasks", label: "Tasks", icon: ListChecks },
     { href: "/admin/schedule", label: "Schedule", icon: CalendarDays },
-    // Every queue of decisions, in one place (2026-11-19). Corrections and
-    // date changes are readable by any admin so a requester can follow
+    // A personal work list with a team view, like Tasks (2026-12-03, menu
+    // names audit): a field-only account no longer gets a "Deals" group
+    // holding only this.
+    ...(showField ? [{ href: "/admin/field", label: "Field work", icon: HardHat }] : []),
+    // Every queue of decisions, in one place (2026-11-19). Billing changes
+    // and date changes are readable by any admin so a requester can follow
     // theirs; the count is only what waits on THIS viewer.
     ...group(
       "approvals",
       "Approvals",
       ShieldCheck,
       [
-        { href: "/admin/approvals", label: "Corrections", icon: ShieldCheck, badge: corrections },
+        { href: "/admin/approvals", label: "Billing changes", icon: ShieldCheck, badge: corrections },
         { href: "/admin/timeline/requests", label: "Date changes", icon: ShieldCheck, badge: dates },
-        showVisitApprovals && { href: "/admin/visits/approvals", label: "Visit sign-off", icon: ShieldCheck, badge: visits },
-        showRelease && { href: "/admin/billing/release-queue", label: "Bill release", icon: ShieldCheck, badge: release },
+        showVisitApprovals && { href: "/admin/visits/approvals", label: "Visit approvals", icon: ShieldCheck, badge: visits },
+        showRelease && { href: "/admin/billing/release-queue", label: "Release to society", icon: ShieldCheck, badge: release },
       ],
       corrections + dates + visits + release,
     ),
     { divider: "workspace" },
     ...group("societies", "Societies", Building2, [
-      { href: "/admin/societies", label: "All societies", icon: Building2 },
+      { href: "/admin/societies", label: "Societies", icon: Building2 },
       { href: "/admin/defaulters", label: "Defaulters", icon: Building2 },
       { href: "/admin/star-societies", label: "Star partners", icon: Building2 },
-      { href: "/admin/public-pages", label: "Public pages", icon: Building2 },
+      (showUsers || showPipeline) && { href: "/admin/facility-management", label: "FM companies", icon: Building2 },
       // Asks which society first and scopes everything to it (2026-09-20).
       showPipeline && { href: "/admin/documents", label: "Documents", icon: Building2 },
-      { href: "/admin/timeline", label: "Timeline", icon: Building2 },
-      (showUsers || showPipeline) && { href: "/admin/facility-management", label: "Facility management", icon: Building2 },
+      // The cross-society queue of dates to fix; each society's own
+      // chronology is a tab on its page.
+      { href: "/admin/timeline", label: "Date checks", icon: Building2, exact: true },
     ]),
-    // Two tabs, not one: a circuit chasing a benchmark and a society holding
-    // one are different questions (2026-08-21). Live first: checked daily.
+    // Live first: checked daily.
     ...group("lighting", "Lighting", Zap, [
-      showMonitoring && { href: "/admin/live-monitoring", label: "Live monitoring", icon: Zap },
-      showMonitoring && { href: "/admin/demo-monitoring", label: "Demo monitoring", icon: Zap },
+      showMonitoring && { href: "/admin/live-monitoring", label: "Savings vs benchmark", icon: Zap },
       showMeters && { href: "/admin/meters", label: "Meters", icon: Zap },
-      showReadings && { href: "/admin/readings", label: "Monthly uploads", icon: Zap },
+      showReadings && { href: "/admin/readings", label: "Monthly readings", icon: Zap },
+      showMonitoring && { href: "/admin/demo-monitoring", label: "Demos in progress", icon: Zap },
       // Moved here from Settings (2026-10-17, user-caught).
-      showCatalog && { href: "/admin/device-catalog", label: "Device catalog", icon: Zap },
-    ]),
-    // Looking after live societies (2026-11-19): visits, monthly
-    // inspections, what societies raise, and what the field team raises.
-    ...group("service", "Service", LifeBuoy, [
-      { href: "/admin/visits", label: "Customer visits", icon: LifeBuoy },
-      showField && { href: "/admin/inspections", label: "Inspections", icon: LifeBuoy },
-      showSupport && { href: "/admin/tickets", label: "Society requests", icon: LifeBuoy },
-      { href: "/admin/help", label: "Team help desk", icon: LifeBuoy },
-    ]),
-    ...group("deals", "Deals", Target, [
-      showPipeline && { href: "/admin/pipeline", label: "Leads & pipeline", icon: Target },
-      // The public homepage's "Request an Assessment" form (2026-10-16).
-      showPipeline && { href: "/admin/marketing-enquiries", label: "Website enquiries", icon: Target },
-      showPipeline && { href: "/admin/homepage/testimonials", label: "Testimonials", icon: Target },
-      showPipeline && { href: "/admin/homepage/societies", label: "Homepage results", icon: Target },
-      // The field team's own list — they do not get the deal (2026-08-24).
-      showField && { href: "/admin/field", label: "Field work", icon: Target },
-    ]),
-    ...group("billing", "Billing", Receipt, [
-      // Where each month starts: report → bill → email (2026-11-18).
-      showBilling && { href: "/admin/billing/close", label: "Monthly close", icon: Receipt },
-      showBilling && { href: "/admin/billing/intake", label: "Invoice intake", icon: Receipt },
-      // Every email the app sent, with resend (2026-12-01).
-      showBilling && { href: "/admin/emails", label: "Sent emails", icon: Receipt },
-      showBilling && { href: "/admin/billing/deviations", label: "Deviations", icon: Receipt },
-      showBilling && { href: "/admin/retail-customers", label: "Retail customers", icon: Receipt },
+      showCatalog && { href: "/admin/device-catalog", label: "Light fittings catalog", icon: Zap },
     ]),
     ...group("water", "Water", Droplets, [
       showTanks && { href: "/admin/water-tanks", label: "Water tanks", icon: Droplets },
       showTanks && { href: "/admin/pump-rooms", label: "Pump rooms", icon: Droplets },
     ]),
+    ...group("billing", "Billing", Receipt, [
+      // Every circuit's monthly report, by society (2026-12-03).
+      showBilling && { href: "/admin/savings-reports", label: "Savings reports", icon: Receipt },
+      // Where each month starts: report → bill → email (2026-11-18).
+      showBilling && { href: "/admin/billing/close", label: "Monthly close", icon: Receipt },
+      showBilling && { href: "/admin/billing/intake", label: "Invoice intake", icon: Receipt },
+      // Every email the app sent, with resend (2026-12-01).
+      showBilling && { href: "/admin/emails", label: "Sent emails", icon: Receipt },
+      showBilling && { href: "/admin/retail-customers", label: "Retail customers", icon: Receipt },
+      // Deviations is off the menu until phase two (nothing in the live
+      // monthly path raises one); jump-to still finds it.
+    ]),
+    // Looking after live societies (2026-11-19): visits, monthly
+    // inspections, what societies raise, and what the field team raises.
+    ...group("service", "Service", LifeBuoy, [
+      { href: "/admin/visits", label: "Society visits", icon: LifeBuoy },
+      showField && { href: "/admin/inspections", label: "Inspections", icon: LifeBuoy },
+      showSupport && { href: "/admin/tickets", label: "Society requests", icon: LifeBuoy },
+      { href: "/admin/help", label: "Team help desk", icon: LifeBuoy },
+    ]),
+    // Selling: leads, enquiries, and the public website that brings them.
+    ...group("sales", "Sales", Target, [
+      showPipeline && { href: "/admin/pipeline", label: "Leads & pipeline", icon: Target },
+      // The public homepage's "Request an Assessment" form (2026-10-16).
+      showPipeline && { href: "/admin/marketing-enquiries", label: "Website enquiries", icon: Target },
+      showPipeline && { href: "/admin/homepage/testimonials", label: "Testimonials", icon: Target },
+      showPipeline && { href: "/admin/homepage/societies", label: "Featured societies", icon: Target },
+      { href: "/admin/public-pages", label: "Public pages", icon: Target },
+    ]),
     ...group("inventory", "Inventory", Package, [
       (showField || showPipeline) && { href: "/admin/inventory", label: "Stock", icon: Package, exact: true, alsoMatches: ["/admin/inventory/where", "/admin/inventory/batches", "/admin/inventory/units"] },
-      (showField || showPipeline) && { href: "/admin/inventory/planning", label: "Procurement planning", icon: Package, alsoMatches: ["/admin/inventory/purchase-requirements"] },
-      (showField || showPipeline) && { href: "/admin/inventory/receive", label: "Receive stock", icon: Package },
       (showField || showPipeline) && { href: "/admin/inventory/issue", label: "Issue stock", icon: Package },
-      (showField || showPipeline) && { href: "/admin/inventory/custody", label: "Who holds what", icon: Package },
-      (showField || showPipeline) && { href: "/admin/inventory/scan", label: "Scan", icon: Package },
+      (showField || showPipeline) && { href: "/admin/inventory/custody", label: "Stock with employees", icon: Package },
+      (showField || showPipeline) && { href: "/admin/inventory/receive", label: "Receive stock", icon: Package },
+      (showField || showPipeline) && { href: "/admin/inventory/planning", label: "Procurement planning", icon: Package, alsoMatches: ["/admin/inventory/purchase-requirements"] },
+      (showField || showPipeline) && { href: "/admin/inventory/scan", label: "Scan stock", icon: Package },
     ]),
     ...(settings.length > 0
       ? ([{ divider: "settings" }, { href: "/admin/settings", label: "Settings", icon: Settings, alsoMatches: SETTINGS_ROUTES }] as NavEntry[])
@@ -207,12 +219,24 @@ export function AppShell({
     "/admin/homepage/testimonials": "testimonials reviews quotes homepage website",
     "/admin/homepage/societies": "homepage results societies impact savings website",
     "/admin/defaulters": "defaulter societies",
-    "/admin/approvals": "pending approvals",
     "/admin/timeline/requests": "date change requests",
-    "/admin/visits/approvals": "visit approvals",
-    "/admin/billing/release-queue": "release queue",
     "/admin/billing/close": "billing board",
-    "/admin/societies": "societies",
+    "/admin/societies": "all societies",
+    "/admin/approvals": "corrections pending approvals",
+    "/admin/visits/approvals": "visit sign-off",
+    "/admin/billing/release-queue": "bill release queue",
+    "/admin/facility-management": "facility management fm",
+    "/admin/timeline": "timeline",
+    "/admin/live-monitoring": "live monitoring",
+    "/admin/readings": "monthly uploads readings",
+    "/admin/demo-monitoring": "demo monitoring",
+    "/admin/device-catalog": "device catalog fittings",
+    "/admin/visits": "customer visits",
+    "/admin/inventory/custody": "who holds what",
+    "/admin/inventory/scan": "scan",
+    "/admin/inventory/planning": "purchase requirements",
+    "/admin/field": "field work deals",
+    "/admin/savings-reports": "monthly savings reports published",
   };
   const jumpPages: JumpPage[] = [
     ...items.flatMap((e): JumpPage[] => {
@@ -221,6 +245,7 @@ export function AppShell({
       return [{ label: e.label, href: e.href, keywords: OLD_NAMES[e.href] }];
     }),
     { label: "Notifications", href: "/admin/notifications" },
+    ...(showBilling ? [{ label: "Deviations", href: "/admin/billing/deviations", group: "Billing", keywords: "deviations out of band" }] : []),
     ...settings.flatMap((s) => s.links.map((l) => ({ label: l.label, href: l.href, group: `Settings · ${s.title}` }))),
   ];
 

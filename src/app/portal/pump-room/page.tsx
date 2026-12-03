@@ -7,7 +7,7 @@ import { formatInstant } from "@/lib/format-date";
 import { PumpRoomSection, loadPumpRoom } from "./pump-room-section";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Pump room" };
+export const metadata = { title: "Pump savings" };
 
 /**
  * The society's pump room on its own tab (2026-11-11, user-asked — it used
@@ -26,7 +26,7 @@ export default async function PortalPumpRoomPage() {
     <>
       <PageHeader
         title={meter?.roomType ? `${meter.roomType[0].toUpperCase()}${meter.roomType.slice(1)} pump room` : "Pump room"}
-        subtitle={meter ? "Backup energy meter, read from the daily EMS report." : "Your society's pump room"}
+        subtitle={meter ? "The electricity your pump room saves, from its meter's daily report." : "Your society's pump room"}
         chip={
           meter ? (
             meter.lastReadingAt ? (

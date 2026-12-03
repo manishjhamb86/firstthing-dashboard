@@ -12,7 +12,7 @@ import { societyPaymentRating } from "@/lib/payment-rating-loader";
 import { publicStarCards } from "@/lib/star-showcase-loader";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Billing" };
+export const metadata = { title: "Bills & payments" };
 
 const rupees = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -71,7 +71,7 @@ export default async function PortalBillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing" subtitle="Your invoices, as issued by FirsThing." />
+      <PageHeader title="Bills & payments" subtitle="Your invoices, as issued by FirsThing." />
 
       {invoices.length > 0 && (
         <div id="payment-rating" className="mb-5 scroll-mt-24">

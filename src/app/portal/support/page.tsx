@@ -10,7 +10,7 @@ import { CompactTile, KpiBubble } from "../kpi-tiles";
 import { CheckCircle2, CircleDot, Clock, Timer } from "lucide-react";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Support" };
+export const metadata = { title: "Complaints & requests" };
 
 const TYPE_LABEL: Record<string, string> = {
   complaint: "Complaint",
@@ -50,8 +50,8 @@ export default async function PortalSupportPage() {
   return (
     <>
       <PageHeader
-        title="Support"
-        subtitle="Complaints & requests — raise it here, track it here."
+        title="Complaints & requests"
+        subtitle="Raise it here, track it here."
         chip={
           open + inProgress > 0 ? (
             <StatusChip tone="warn">{open + inProgress} active</StatusChip>

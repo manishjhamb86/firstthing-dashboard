@@ -5,7 +5,7 @@ import { Card, CardTitle, PageHeader } from "@/components/ui";
 import { ChangePasswordForm } from "./change-password-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Your account" };
+export const metadata = { title: "Change password" };
 
 /**
  * Self-service password change (2026-10-20, user-asked). No grant check —
@@ -18,7 +18,7 @@ export default async function PortalAccountPage() {
 
   return (
     <>
-      <PageHeader title="Your account" subtitle={viewer.name ? `${viewer.name} · ${viewer.email}` : viewer.email} />
+      <PageHeader title="Change password" subtitle={viewer.name ? `${viewer.name} · ${viewer.email}` : viewer.email} />
       <Card className="max-w-md p-5">
         <CardTitle>Change password</CardTitle>
         <p className="mt-1 mb-4 text-[13px]" style={{ color: "var(--text-muted)" }}>

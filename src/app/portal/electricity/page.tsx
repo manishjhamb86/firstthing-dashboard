@@ -20,7 +20,7 @@ import { CompactTile, HeroSavedTile, KpiBubble } from "../kpi-tiles";
 import { Gauge, IndianRupee, Leaf, Zap } from "lucide-react";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Electricity" };
+export const metadata = { title: "Lighting & meters" };
 
 // The society's electricity in one place — circuit-wise consumption and
 // savings from the reading store, the retrofit's verified benchmark, and the
@@ -87,7 +87,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
   return (
     <>
       <PageHeader
-        title="Electricity"
+        title="Lighting & meters"
         subtitle={
           energy.month
             ? `Consumption & savings · figures for ${monthName(energy.month)}`

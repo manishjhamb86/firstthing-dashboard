@@ -35,8 +35,8 @@ export const SOCIETY_DOC_TYPES: Record<string, { label: string; tone: ChipTone }
   inspectionReport: { label: "Inspection report", tone: "ok" },
   gatePass: { label: "Gate pass", tone: "neu" },
   installationPhoto: { label: "Installation photo", tone: "neu" },
-  invoiceCopy: { label: "Invoice", tone: "warn" },
-  nonServiceInvoice: { label: "Invoice (other charges)", tone: "warn" },
+  invoiceCopy: { label: "Invoice copy", tone: "warn" },
+  nonServiceInvoice: { label: "Invoice copy (other charges)", tone: "warn" },
 };
 /** Types that reach the society only once FirsThing has released them. */
 const RELEASE_GATED = ["invoiceCopy", "nonServiceInvoice"];

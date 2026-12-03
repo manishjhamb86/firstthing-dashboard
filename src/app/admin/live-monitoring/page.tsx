@@ -80,7 +80,7 @@ export default async function LiveMonitoringPage() {
   return (
     <>
       <PageHeader
-        title="Live monitoring"
+        title="Savings vs benchmark"
         subtitle="Installed, signed off and billing."
         chip={
           societies.length === 0 ? undefined : belowBand > 0 ? (

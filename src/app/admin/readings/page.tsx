@@ -68,7 +68,7 @@ export default async function ReadingsPage({
   return (
     <>
       <PageHeader
-        title="Monthly uploads"
+        title="Monthly readings"
         subtitle={`${period} · ${committedCircuitIds.size} of ${circuits.length} billable circuits have readings`}
         chip={
           openAnomalies > 0 ? (

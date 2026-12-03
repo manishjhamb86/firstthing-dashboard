@@ -7,7 +7,7 @@ import { formatInstant } from "@/lib/format-date";
 import { ToggleForm } from "./toggle-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Data corrections" };
+export const metadata = { title: "Cleanup switches" };
 
 /**
  * One temporary toggle (2026-10-12, user-asked): whether an operations lead
@@ -32,7 +32,7 @@ export default async function DataCorrectionsPage() {
     <>
       <PageHeader
         backHref="/admin/settings"
-        title="Data corrections"
+        title="Cleanup switches"
         subtitle="Temporary, operations-only switches for one-time cleanup work. Off the moment you switch them off, on the moment you switch them back on — no redeploy either way."
       />
       <Card className="max-w-xl p-6">

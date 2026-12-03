@@ -430,12 +430,12 @@ export default async function PortalHomePage() {
                     navigation, not information, so it doesn't need that
                     much weight. */}
                 <div className="flex gap-2">
-                  <QuickLinkPill icon={Zap} tone="info" label="Electricity" href="/portal/electricity" />
+                  <QuickLinkPill icon={Zap} tone="info" label="Lighting & meters" href="/portal/electricity" />
                   {grants.has("billing") && (
                     <QuickLinkPill
                       icon={Receipt}
                       tone="warn"
-                      label={billedInvoice ? (billedInvoice.status === "paid" ? "Billing · paid" : "Billing · pending") : "Billing"}
+                      label={billedInvoice ? (billedInvoice.status === "paid" ? "Bills · paid" : "Bills · pending") : "Bills & payments"}
                       href="/portal/billing"
                     />
                   )}

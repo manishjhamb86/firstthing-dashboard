@@ -15,6 +15,7 @@ import { InstalledStockEditor } from "@/components/installed-stock-editor";
 import { loadSiteStock } from "@/lib/stock-workflow-loader";
 import { lightsByFitting } from "@/lib/lights-by-fitting";
 import { installedFullByCircuit } from "@/lib/installed-full";
+import { SocietyTabs } from "../society-tabs";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Inventory" };
@@ -144,6 +145,7 @@ export default async function SocietyInventoryPage({ params }: { params: Promise
         title={society.name}
         subtitle="Inventory — every FirsThing device and fitting at this society."
       />
+      <SocietyTabs societyId={societyId} active="records" />
 
       {empty ? (
         <EmptyState title="Nothing deployed yet">

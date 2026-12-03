@@ -19,7 +19,7 @@ import { installedLightTotals } from "@/lib/society-lights";
 
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Inventory" };
+export const metadata = { title: "Installed devices" };
 
 // What FirsThing has deployed at the society — the fittings on each circuit
 // (from the load inventory the commissioning work already keeps), the smart
@@ -159,7 +159,7 @@ export default async function PortalInventoryPage() {
 
   return (
     <>
-      <PageHeader title="Inventory" subtitle="Every FirsThing device and fitting at your society." />
+      <PageHeader title="Installed devices" subtitle="Every FirsThing device and fitting at your society." />
 
       {empty ? (
         <EmptyState title="Nothing deployed yet">

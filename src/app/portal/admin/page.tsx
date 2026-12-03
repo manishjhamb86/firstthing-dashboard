@@ -8,7 +8,7 @@ import { CommitteeClient } from "../committee/committee-client";
 import { AccessEditor } from "./access-editor";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Society admin" };
+export const metadata = { title: "Committee & access" };
 
 // Members and their access, in one place (customer-portal revamp,
 // 2026-08-29): the committee management the portal already had
@@ -32,7 +32,7 @@ export default async function PortalAdminPage() {
   return (
     <>
       <PageHeader
-        title="Society admin"
+        title="Committee & access"
         subtitle="Who from your society can sign in, and what each member can access."
         chip={
           isOfficeBearer ? (

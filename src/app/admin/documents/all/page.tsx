@@ -14,7 +14,9 @@ export const metadata = { title: "All documents" };
  * listing should be a separate page"). The Documents page keeps the filing
  * and the five latest; this is where anything filed is found.
  */
-export default async function AllDocumentsPage() {
+export default async function AllDocumentsPage({ searchParams }: { searchParams: Promise<{ society?: string }> }) {
+  const { society: societyId } = await searchParams;
+  const only = societyId ? await db.society.findUnique({ where: { id: societyId }, select: { name: true } }) : null;
   await requireAdminPage();
   const docs = await db.storedDocument.findMany({
     orderBy: [{ uploadedAt: "desc" }],
@@ -35,6 +37,7 @@ export default async function AllDocumentsPage() {
         }
       />
       <AllDocumentsClient
+        initialSociety={only?.name ?? ""}
         rows={docs.map((d) => ({
           id: d.id,
           docType: d.docType,

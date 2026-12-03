@@ -50,7 +50,7 @@ export default async function DeviceCatalogPage() {
   return (
     <>
       <PageHeader
-        title="Device catalog"
+        title="Light fittings catalog"
         subtitle="What the survey and installer dropdowns offer."
         chip={
           unmapped.length > 0 ? (

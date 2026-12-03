@@ -22,7 +22,7 @@ export default async function ReleaseQueuePage() {
     <>
       <PageHeader
         backHref="/admin/billing/close"
-        title="Release queue"
+        title="Release to society"
         subtitle="Months ops has submitted, waiting to be published to their society."
         chip={
           rows.length === 0 ? undefined : needsReview.length > 0 ? (

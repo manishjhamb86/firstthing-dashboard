@@ -523,7 +523,7 @@ export default async function FoundersPage() {
             </p>
           )}
           <CatLink domain="payments" href="/admin/billing/release-queue">
-            Release queue →
+            Release to society →
           </CatLink>
         </CatCard>
 
@@ -614,7 +614,7 @@ export default async function FoundersPage() {
         <CatCard id="complaints" domain="complaints" className="min-w-0 p-5">
           <div className="mb-4 flex items-center gap-2.5">
             <CategoryBadge domain="complaints" />
-            <CardTitle className="mb-0">Complaints</CardTitle>
+            <CardTitle className="mb-0">Society requests</CardTitle>
           </div>
           {failedCards.has("complaints") && (
             <p className="mb-3 text-[13px]" style={{ color: "var(--bad-fg)" }}>
@@ -660,14 +660,14 @@ export default async function FoundersPage() {
             <Stat label="Reviews open" value={demos.stepCounts.reviewOpen} tone={demos.stepCounts.reviewOpen > 0 ? "warn" : "accent"} />
           </StatRow>
           <CatLink domain="demos" href="/admin/demo-monitoring">
-            Demo monitoring →
+            Demos in progress →
           </CatLink>
         </CatCard>
 
         <CatCard id="visits" domain="visits" className="min-w-0 p-5 lg:col-span-2">
           <div className="mb-4 flex items-center gap-2.5">
             <CategoryBadge domain="visits" />
-            <CardTitle className="mb-0">Customer visits · {monthLabel(istToday(now).slice(0, 7))}</CardTitle>
+            <CardTitle className="mb-0">Society visits · {monthLabel(istToday(now).slice(0, 7))}</CardTitle>
           </div>
           {failedCards.has("visits") || !visitBoard ? (
             <p className="mb-3 text-[13px]" style={{ color: "var(--bad-fg)" }}>
@@ -723,7 +723,7 @@ export default async function FoundersPage() {
             </>
           )}
           <CatLink domain="visits" href="/admin/visits">
-            Customer visits →
+            Society visits →
           </CatLink>
         </CatCard>
       </div>

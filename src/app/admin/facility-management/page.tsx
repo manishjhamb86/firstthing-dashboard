@@ -5,7 +5,7 @@ import { Card, EmptyState, PageHeader, StatusChip } from "@/components/ui";
 import { FmCompanyButton } from "./company-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Facility management" };
+export const metadata = { title: "FM companies" };
 
 /**
  * The facility management companies we deal with (2026-09-25): each with the
@@ -24,7 +24,7 @@ export default async function FacilityManagementPage() {
   return (
     <>
       <PageHeader
-        title="Facility management"
+        title="FM companies"
         subtitle="The companies that run societies' facilities, the societies each serves, and the people each employs — with history."
         action={<FmCompanyButton />}
       />

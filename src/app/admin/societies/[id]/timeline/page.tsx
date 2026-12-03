@@ -10,6 +10,7 @@ import { buildTimelineView, summaryLine } from "@/lib/society-timeline-view";
 import { societyRequests } from "@/lib/date-change-request-loader";
 import { TimelineTree } from "./timeline-client";
 import { RequestCard } from "./request-card";
+import { SocietyTabs } from "../society-tabs";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Timeline" };
@@ -60,6 +61,7 @@ export default async function SocietyTimelinePage({ params }: { params: Promise<
           </Link>
         }
       />
+      <SocietyTabs societyId={id} active="records" />
 
       <p className="mb-4 max-w-[760px] text-[13px] text-[var(--text-muted)]">
         {demo

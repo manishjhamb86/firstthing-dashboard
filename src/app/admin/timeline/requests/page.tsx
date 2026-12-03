@@ -5,7 +5,7 @@ import { requestQueue } from "@/lib/date-change-request-loader";
 import { RequestCard } from "@/app/admin/societies/[id]/timeline/request-card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Date change requests" };
+export const metadata = { title: "Date changes to approve" };
 
 /**
  * Every open date change request across societies, and the latest decisions
@@ -23,9 +23,9 @@ export default async function DateChangeRequestsPage() {
   return (
     <>
       <PageHeader
-        backHref="/admin/societies"
-        title="Date change requests"
-        subtitle="After go-live a recorded date changes only when another admin accepts the request."
+        backHref="/admin/approvals"
+        title="Date changes to approve"
+        subtitle="After go-live a recorded date changes only when another admin accepts the request. Agreement and contract dates go to Billing changes instead."
         chip={pending.length > 0 ? <StatusChip tone="warn">{pending.length} waiting</StatusChip> : undefined}
       />
       {!canApprove && (

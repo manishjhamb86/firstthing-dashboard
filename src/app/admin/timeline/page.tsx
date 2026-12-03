@@ -8,7 +8,7 @@ import { summaryLine } from "@/lib/society-timeline-view";
 import { TimelineTable } from "./timeline-table";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Timeline" };
+export const metadata = { title: "Date checks" };
 
 /**
  * Every society's chronology at a glance (2026-09-28, user-asked: the timeline
@@ -55,7 +55,7 @@ export default async function TimelineIndexPage({ searchParams }: { searchParams
   return (
     <>
       <PageHeader
-        title="Timeline"
+        title="Date checks"
         subtitle="Every society's recorded dates, checked in order — back from the first invoice once a deal is billed."
         chip={withProblems > 0 ? <StatusChip tone="bad">{withProblems} with dates to fix</StatusChip> : undefined}
         action={

@@ -9,7 +9,7 @@ import { requireInventoryPage } from "../access";
 import { SlipActions } from "./slip-actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Who holds what" };
+export const metadata = { title: "Stock with employees" };
 
 const STATE: Record<string, { label: string; tone: ChipTone }> = {
   overdue: { label: "Overdue", tone: "warn" },
@@ -57,7 +57,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader
-        title="Who holds what"
+        title="Stock with employees"
         subtitle="Stock issued to employees and not yet installed or returned. Overdue means past its expected installation date."
         action={
           <Link href="/admin/inventory/issue" className="btn-primary btn-sm">

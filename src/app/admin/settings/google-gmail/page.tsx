@@ -9,7 +9,7 @@ import { gmailFake } from "@/lib/google-gmail";
 import { GmailSettingsForm } from "./settings-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Google Gmail" };
+export const metadata = { title: "Pump-room mailbox" };
 
 // Bound to one named account (2026-11, same rule as Google Calendar): this
 // key reads the dedicated pump-room mailbox.
@@ -26,7 +26,7 @@ export default async function GoogleGmailSettingsPage() {
     <>
       <PageHeader
         backHref="/admin/settings"
-        title="Google Gmail"
+        title="Pump-room mailbox (Gmail)"
         subtitle="Reads the dedicated pump-room mailbox only — the EMS vendor's daily reports are forwarded here and ingested automatically. Operations only."
         chip={
           !config ? (

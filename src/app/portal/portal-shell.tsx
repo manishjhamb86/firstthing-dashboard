@@ -62,13 +62,11 @@ export function PortalShell({
     exact: e.exact,
   }));
 
-  // Up to 3 destinations on the phone tab bar: Home, always, plus whichever
-  // of the highest-priority modules this viewer actually holds — a limited
-  // member with no electricity grant gets their next-best two rather than a
-  // bar with an empty slot. Labels stay the sidebar's own ("Electricity",
-  // not the mockup's "Savings") so the tab bar and the "More" sheet never
-  // name the same destination two different things.
-  const TAB_PRIORITY: PortalNavKey[] = ["savings", "electricity", "documents", "billing", "water", "inventory", "support", "admin"];
+  // Up to 3 destinations on the phone tab bar: Home, always, plus the
+  // viewer's first two of the sidebar's own order — overview, saving, money
+  // owed (2026-12-03). The same order as the sidebar, so the two never
+  // disagree.
+  const TAB_PRIORITY: PortalNavKey[] = ["savings", "billing", "documents", "electricity", "water", "pumpRoom", "inventory", "support", "admin"];
   const primary = TAB_PRIORITY.map((key) => entries.find((e) => e.key === key))
     .filter((e): e is PortalNavEntry => e !== undefined)
     .slice(0, 2);

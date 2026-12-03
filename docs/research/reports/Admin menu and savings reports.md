@@ -1,0 +1,129 @@
+# Move society detail off the sidebar
+
+FirsThing's back-office menu should keep the society list in the sidebar and move everything that belongs to one society onto that society's page as tabs. Timeline leaves the sidebar, since it is already a per-society screen. Public pages joins Testimonials and Homepage results in a "Website" set under Deals. Device catalog moves to Settings, because it is reference data, not daily operations. Lighting and Water stay as separate cross-society service groups, and one new sidebar link, **Savings reports**, sits beside Monthly close, not inside any service group, because a monthly savings report covers lighting circuits and pump rooms alike. This is the structure mature consoles converge on. The sidebar holds areas of work: Shopify uses core objects, Datadog uses product areas. Each customer or site page collects that entity's records across services, as Stripe's customer page and Measurabl's site page do. Search jumps straight to a record. FirsThing already has jump-to and a two-level sidebar that fits IBM Carbon's two-tier limit. The Savings reports page should open on the month just closed, grouped by society with one row per circuit or pump room. Its lifecycle has four states: Not generated, Draft, Published, Withdrawn. It adds two badges, "Changed since published" and "Emailed", rather than more states. It has two bulk actions, publishing and downloading. Emailing stays in Monthly close so there is one send path. It also has a desktop society × month matrix that answers which societies missed a report. The evidence is design-system guidance and vendor documentation, not usability studies of energy back offices. None turned up. A short closed card sort with FirsThing's own staff is the cheap way to confirm the labels.
+
+## Every documented energy platform puts the site first and the utility second
+
+Energy and utility platforms group navigation the same way: a portfolio or site hierarchy is the main object, function modules sit across it, and global search jumps to any site or meter. EnergyCAP's modules are Dashboards, Reports, Sites & Meters, Accounts, Bills, Interval Data, Vendors & Rates and Settings. It keeps a facilities tree (Organization → Site → Meter) apart from a financial tree (Cost Center → Vendor → Account), explicitly because building operations staff use the first and finance staff use the second ([EnergyCAP Quick Reference](https://helpcenter.energycap.com/um/assets/media/EnergyCAP-Quick-Reference.pdf); [EnergyCAP overview](https://helpcenter.energycap.com/um/overviews/overview_of_everything)). IBM Envizi's main menu is Manage, Verify, Monitor, Optimize, Report and Admin, with a hierarchy navigator plus search across locations, meters, reports and issues ([IBM Docs: Navigating the UI](https://www.ibm.com/docs/en/SSFJN8P/topics/navigating-the-ui-suite.html)). **None of the platforms with a documented menu gives a utility its own top-level section.** Commodity is an attribute of a meter in EnergyCAP. In ENERGY STAR Portfolio Manager, Energy, Water and Waste are tabs *inside* a property ([Reno guide](https://reno.gov/home/showpublisheddocument/93329/638666689968130000); [WA Commerce PM101](https://www.commerce.wa.gov/wp-content/uploads/2021/07/Portfolio_Manager_101_August2020.pdf)). Measurabl reaches electric, fuel and water trends through Sites → property → Site Trends → a utility selector ([Measurabl: Site Trends](https://support.measurabl.com/hc/en-us/articles/360035210792-How-to-View-Site-Trends)).
+
+FirsThing's separate Lighting and Water groups are therefore an exception to the industry norm, and the exception holds up for one reason. Lighting and Water are not two commodities on the same kind of meter. They are **separate service lines with separate delivery workflows**: a retrofit with demo commissioning, monthly uploads and a fitting catalogue, versus tank sensors and pump-room automation. Datadog's 2024 redesign is the closest precedent. It grouped the sidebar **by product area**, ordered items inside each submenu by usage, and moved shared plumbing to the bottom ([Datadog: navigation redesign](https://datadoghq.com/blog/datadog-navigation-redesign)). What the industry evidence does rule out is the society page splitting the same way. Following Portfolio Manager, a society's own page shows lighting and water side by side.
+
+The same evidence sorts the leftover items. Live monitoring and Demo monitoring match Envizi's Monitor and Dexma's Detect areas. Meters and Monthly uploads match EnergyCAP's Interval Data and Bills, the data-management modules. Arcadia's January 2024 redesign merged its separate Sites and Meters pages into one Consumption tab. That is the clearest recent product decision found, and it argues for keeping Meters inside the monitoring group rather than as an isolated catalogue ([Arcadia: Console vs Dashboard](https://docs.arcadia.com:443/docs/changes-between-console-and-dashboard)). The device catalog has no documented equivalent anywhere. Its nearest relative is EnergyCAP's Vendors & Rates, a configuration-like module, which puts it in Settings.
+
+## Two levels in the sidebar, tabs on the society page
+
+The structural rules come from design systems, not energy vendors. IBM Carbon states that "the left panel does not support three tiers of navigation" and that anything below a sub-menu belongs in **tabs within the page** ([Carbon UI shell left panel](https://carbondesignsystem.com/components/UI-shell-left-panel/usage/)). NN/g warns that very deep hierarchies push designers toward generic labels, and that "going too far to either extreme will backfire" ([NN/g: Flat vs. Deep](https://www.nngroup.com/articles/flat-vs-deep-hierarchy/)). A hub-and-spoke pattern source puts the warning sign at **more than about 7–9 top-level destinations** ([Pattern Playground: Hub and spoke](https://pattern-playground.onrender.com/patterns/hub-and-spoke)). FirsThing today has five pinned links plus nine groups and Settings. The fix is not to merge Lighting and Water into one "Energy" group, because Carbon's two-tier cap would force their items into one flat list. The fix is to take per-society screens out of the sidebar and to collapse one marketing cluster.
+
+The second rule settles the Societies group. A customer's child records rarely get sidebar entries. Stripe's customer detail page puts "dynamic information, such as the payments, invoices, and subscriptions" in a primary column and common actions in the header ([Stripe: customer detail page](https://support.stripe.com/questions/updates-to-the-customer-detail-page)). ServiceTitan, the closest field-service analogue, reaches customers, locations, jobs and invoices through global search rather than menu entries ([ServiceTitan: Global Navigation](https://help.servicetitan.com/release-hub/docs/use-the-new-global-navigation-to-find-what-you-need-faster)). Salesforce practitioners keep one or two related lists visible on a record page, put the rest behind a few tabs, and make **Details the default tab** ([Salesforce Admins: Lightning pages](https://admin.salesforce.com/blog/2018/how-to-configure-lightning-pages-that-work-for-your-users)). Applied to FirsThing, the test for each item under Societies is whether it is a cross-society queue or an attribute of one society:
+- **Defaulters, Star partners and Facility management** are cross-society lists that someone triages, so they keep sidebar slots.
+- **Timeline** is already rendered per society (`/admin/societies/[id]/timeline`) and is a tab.
+- **Documents** is both. The filing desk is a daily cross-society workflow, while the record of what one society holds is an attribute.
+- **Public pages** is a per-society attribute whose list view belongs with the other website content.
+
+Reports are the one thing every console exposes twice. Shopify puts reports in a top-level Analytics area ([Shopify Help](https://help.shopify.com/en/manual/shopify-admin/shopify-admin-overview)). ServiceTitan's accountant "moves between Accounting and Reports" ([ServiceTitan: Left Navigation](https://help.servicetitan.com/release-hub/docs/navigate-servicetitan-faster-with-the-standard-left-navigation)). EnergyCAP has a central Reports page plus quick reports inside Sites & Meters ([EnergyCAP: What report to use](https://helpcenter.energycap.com/um/reports/what_report_to_use)). NN/g's polyhierarchy guidance permits exactly this: one artefact with **two entry points for two genuine mental models**, one canonical home, and facets rather than extra menu items when overlap is heavy ([NN/g: Polyhierarchies](https://www.nngroup.com/articles/polyhierarchy/)). A savings report is reached "by society" when someone is talking to a committee, and "all reports this month" when closing the month. That justifies one sidebar link plus one society tab, and nothing more.
+
+## The recommended menu
+
+The menu below changes five things and keeps every page reachable:
+- **Timeline leaves the sidebar.** It becomes a society tab and stays reachable through jump-to.
+- **Public pages moves under Deals.** It joins Testimonials and Homepage results as a "Website" set, ordered after the sales items.
+- **Device catalog moves to Settings.**
+- **Savings reports joins Billing.** It is the first link, above Monthly close, so the person closing the month sees reports, then bills, then emails, in the order Monthly close walks them.
+- **Lighting's items are reordered by use.**
+
+Order inside groups follows role cadence, because FirsThing has no page-view data to rank by. That was the same basis for the 2026-11-19 reorganisation. Nothing about permissions changes. Each item keeps its existing gate, and a group still renders only when the viewer can open at least one of its items.
+
+| Block | Group | Items, in order | What changed |
+|---|---|---|---|
+| Pinned | — | Home · Founders' page · Tasks · Schedule · Approvals (Corrections, Date changes, Visit sign-off, Bill release) | Unchanged |
+| Work | **Societies** | All societies · Defaulters · Star partners · Facility management · Documents | Timeline → society tab; Public pages → Deals |
+| | **Lighting** | Live monitoring · Meters · Monthly uploads · Demo monitoring | Reordered by use; Device catalog → Settings |
+| | **Water** | Water tanks · Pump rooms | Moved up beside Lighting, so the two service groups sit together |
+| | **Billing** | Savings reports · Monthly close · Invoice intake · Deviations · Sent emails · Retail customers | Savings reports added first; Deviations above Sent emails because it is actionable |
+| | **Service** | Customer visits · Inspections · Society requests · Team help desk | Unchanged |
+| | **Deals** | Leads & pipeline · Field work · Website enquiries · Testimonials · Homepage results · Public pages | Website set grouped after the sales items; Public pages joins it |
+| | **Inventory** | Stock · Issue stock · Who holds what · Receive stock · Procurement planning · Scan | Daily acts before planning |
+| Bottom | **Settings** | (one page) adds Device catalog | Device catalog joins the settings sections |
+
+Three choices in that table deserve their reasoning. First, **Savings reports sits in Billing rather than as a standalone pinned link or a new "Reports" group.** It has no siblings to make a group worthwhile. Its monthly cadence is Billing's cadence. And a link above Monthly close makes the report-then-bill order visible in the menu itself. The alternative, a "Reports" group, earns its place only if FirsThing later adds cross-portfolio analysis reports beside the monthly ones. That is the Envizi and EnergyCAP shape, and it is not today's need.
+
+Second, **the group keeps the name Lighting rather than Electricity**, even though the society portal labels its page Electricity. Every item in the group is lighting-specific: demo circuits, fittings, meters on lighting circuits. Pump-room electricity savings belong to Water. Calling the group "Electricity" would make staff wonder why pump rooms live elsewhere. NN/g's advice is to pick the word users actually use and confirm it by card sort ([NN/g: Flat vs. Deep](https://www.nngroup.com/articles/flat-vs-deep-hierarchy/)). The portal's "Electricity" is right for residents, who read kilowatt-hours rather than fittings. The back office is right to name the service line. That inconsistency is deliberate and should be written down so nobody "fixes" it.
+
+Third, **Documents keeps its sidebar slot.** The filing desk at `/admin/documents` asks which society first, but filing is something staff do across many societies in one sitting. A society's own Documents tab shows that society's filed record and links to the desk preselected, the same pattern Monthly close already uses.
+
+## What each society's page carries as tabs
+
+Following the Salesforce Details-first rule and Portfolio Manager's property tabs, the society page should open on an **Overview** tab. It holds today's header card: status, standing, billing from, facility manager, and the next action. The tabs after it map one-to-one onto what used to require the sidebar plus a society filter. Two rules keep the tab bar honest:
+- **A service tab appears only when the society has that service.** A society with no tanks shows no Water tab, and its Overview states that water is not taken up, rather than presenting an empty tab.
+- **Tabs never duplicate actions that have a canonical home.** Publishing a report, releasing a bill and sending the close email still happen on their own screens. The society tabs link there with the society and month preselected.
+
+| Tab | Contents | Canonical action lives at |
+|---|---|---|
+| Overview (default) | Status, standing, billing start, facility manager, current deals and next steps, open alerts | Society page |
+| Lighting | Deals and circuits, each circuit's meter, light count, benchmark and basis; links to live monitoring per circuit | Circuit and deal pages |
+| Water | Tanks with live level, pump room with baseline and savings to date | Tank and pump-room pages |
+| Savings reports | That society's monthly reports, all months, all circuits and the pump room, same columns and statuses as the central page | Savings reports / circuit report page |
+| Billing | Invoices, payments, payment rating, monthly close state per month | Calculation page, Monthly close |
+| People | Members and positions, portal accounts and access | Society page (existing cards) |
+| Service | Customer visits, inspections, society requests | Their own pages |
+| Records | Documents filed, timeline, public page settings | Documents desk, timeline, public-page editor |
+
+Eight tabs is near the ceiling of what a horizontal tab bar carries before it scrolls. That is why People, Service and Records each combine sub-lists that would otherwise be separate tabs. On a phone the tab bar becomes a horizontally scrolling strip with the active tab kept in view. Each tab should be its own route, such as `/admin/societies/[id]/savings`, so a tab can be linked from a notification, a task or jump-to, and the browser's back button behaves.
+
+## The savings reports page: one month, grouped by society
+
+The closest public analogues are invoice and document libraries, not energy tools. No vendor surfaced that lists **per-site, per-meter monthly M&V reports** as a browsable library. ESCO tools appear to deliver reports as documents, though this is an absence of evidence rather than a confirmed fact. Stripe's Invoices page shows the transferable pattern: status tabs or chips, an editable column set, export, a row overflow menu with Download PDF, and click-through to a details page whose actions depend on status ([Stripe: Manage invoices](https://docs.stripe.com/invoicing/dashboard/manage-invoices)). NN/g names four table tasks: find, compare, act on one row, and act in bulk. It asks for a human-readable first column, discoverable filters with a visible active state, a page or non-modal panel rather than a modal for row detail, and checkbox batch actions rather than crowded inline buttons ([NN/g: Data Tables](https://www.nngroup.com/articles/data-tables/)).
+
+**The default view is the month just closed**, the same default Monthly close uses, so the two screens agree on which month is in play. The view is a list grouped by society with one row per circuit or pump room. Each society heading carries its worst row's status and a count, such as "Hyde Park · 2 circuits · 1 draft". A row exists for every circuit and pump room that was billing in that month. Circuits not yet billing are omitted rather than shown as a status, because "not due" is not a report state. The first column is the human-readable circuit name, per NN/g. The row opens the existing per-circuit report page, which already holds the full report and its calculation trace.
+
+| Column | Content | Why |
+|---|---|---|
+| Circuit / room | Circuit name (deal name), with "Pump room" for water rows | Human-readable identifier first |
+| Status | Lifecycle chip plus any overlay badge | The thing being triaged |
+| Saving | Month's saving % and kWh saved; ₹ on hover or in the detail | The figure a committee asks about |
+| Basis | Benchmark or Theoretical | Shows the "before" figure the saving is measured against (shipped 2026-12-02) |
+| Days counted | e.g. "28 of 31", warn tone when below the coverage floor | IPMVP traceability: the reporting period and any exclusions |
+| Version | "v3 · published 04-12-2026 by Yogesh" | Audit in one cell |
+| Emailed | Date, or blank | Whether the close email went out |
+| ⋯ | Open, Download PDF, Publish (if draft), Withdraw (if published) | Row actions in an overflow menu |
+
+The metadata columns come straight from what M&V guidance says a report must let a reviewer trace. IPMVP requires that a reviewer can follow how data and analysis kept to the M&V plan ([IPMVP Principles, EVO 2018](https://evo-world.org/images/corporate_documents/IPMVP-Generally-Accepted-Principles_Final_26OCT2018.pdf)). LBNL's meter-based guidance asks for documented baseline and reporting periods and any blackout periods ([LBNL M&V 2.0 guidance](https://buildings.lbl.gov/sites/default/files/LBNL%20Guidance%20on%20M%26V%202.0%20savings%20claims%202019-06-30.pdf)). Basis, days counted and version are those requirements turned into columns.
+
+### Four states and two badges, never a fifth state
+
+Stripe keeps invoices to **five lifecycle statuses**. It treats "Past due" and "Retrying" as **display badges over an open invoice rather than statuses**, and lets a badge carry a tooltip that explains it ([Stripe: Manage invoices](https://docs.stripe.com/invoicing/dashboard/manage-invoices); [Stripe invoice states](https://support.stripe.com/questions/invoice-states?locale=en-GB)). Carbon's status pattern asks for colour plus shape or symbol plus a text label, never colour alone, at least 3:1 contrast, and no more than five or six indicators. It also says to show the **highest-attention state** when statuses are consolidated, and classes "has changed" as low severity ([Carbon status indicator pattern](https://carbondesignsystem.com/patterns/status-indicator-pattern/)). FirsThing's reports fit that model exactly.
+
+| Lifecycle state | Meaning | Tone |
+|---|---|---|
+| Not generated | The circuit billed this month and has readings, but no report exists | Warn |
+| Draft | Generated, not yet shown to the society | Neutral |
+| Published | Frozen snapshot visible on the portal | Good |
+| Withdrawn | Taken back with a reason; row stays listed, struck through | Muted |
+
+The two overlays are **"Changed since v3"** and **"Emailed"**. "Changed since v3" is amber, low severity, and appears when the figures computed today differ from the published snapshot, with a tooltip such as "saving 61.2% → 62.0%". "Emailed" is a plain text badge with the date. Changed-since-published is the overlay that matters most. It surfaces a corrected reading or a basis switch made after publication. It does not alter the published record, which stays the record until someone republishes as a new version, mirroring Stripe's rule that finalised documents are voided and reissued, never edited. Withdrawn rows stay visible with their reason, matching FirsThing's existing rule that removed rows remain in a disclosure.
+
+### Filters, a "needs attention" view, and two bulk actions
+
+The toolbar holds a month selector, chips for **Needs attention · All · Not generated · Draft · Published · Withdrawn**, and filters for service (lighting circuits, pump rooms), society (typeahead), basis and attention badges. Each chip carries the count of what it would show, and an active filter state is visible, per NN/g. "Needs attention" is the default chip. It holds Not generated, Draft and Changed since published, named after the job rather than the data, in the way DocuSign's "Action Required" quick view is ([SFSU DocuSign guide](https://docusign.sfsu.edu/track-document)). An "All months" toggle switches the list to a flat, sortable audit view, such as "everything withdrawn this year". The month, chip and filters live in the address so a view can be shared.
+
+Bulk actions follow Carbon and Polaris. A batch bar appears once a row is checked and disables row overflow menus while active ([Carbon data table](https://carbondesignsystem.com/components/data-table/usage/)). Labels are verb plus noun, and the scope of select-all is stated explicitly ([Polaris Index table](https://polaris.shopify.com/components/index-table)). The bar offers exactly two actions:
+- **Publish reports** runs each circuit's existing `publishSavingsReport`, so the frozen, versioned snapshots are unchanged. It requires the same pipeline authority as today and reports partial success row by row, never rolling back silently.
+- **Download PDFs** returns a zip.
+
+Select-all means "every row matching the current month and filters", stated in the bar ("Select all 23 drafts in November 2026"). Two actions stay out of the bulk bar on purpose:
+- **Withdraw** stays single-row. It is destructive and needs a reason.
+- **Emailing** stays in Monthly close. That screen already gates the email on a released bill and pairs the report with the invoice. A second send path from the library would let a report go out without its bill.
+
+The library shows the "Emailed" badge as audit and links each society heading to its Monthly close for that month. This follows the polyhierarchy principle: many places to view, one place to act.
+
+### A coverage matrix for desktop, and cards on a phone
+
+Not every question is about one month. A **society × month matrix** shows the last twelve months, with one cell per society per month carrying the worst circuit's state as an icon and a short label. Expanding a society shows a row per circuit, and every cell links to its report. It answers "which societies missed a report this year", which the grouped list answers badly. Measurabl's data-completeness view is the nearest found example of a "where are the gaps" grid across sites and periods ([Measurabl: Data Integrity tools](https://support.measurabl.com/hc/en-us/articles/360039409192-Measurabl-s-Data-Integrity-Monitoring-Tools)). Following that precedent, the matrix is **read-only**: a coverage view, not an action surface. No empirical study compares a matrix with a grouped list for periodic-report coverage, so treat the split as design inference.
+
+Data tables are exempt from WCAG 1.4.10 Reflow, so horizontal scrolling with a sticky first column is acceptable ([W3C WAI responsive tables](https://w3c.github.io/wai-mobile-intro/mobile/responsive-tables)). On a phone, though, the grouped list reads better as stacked cards. Each card shows the society heading, then per circuit the status chip, saving % and the version line. Stacking suits row-oriented data like one report per row, and weakens only comparison, which phones are not used for here ([Smashing Magazine, part 2](https://Smashingmagazine.Com/2022/12/accessible-front-end-patterns-responsive-tables-part2/)). Bulk selection is hidden on small screens, as Polaris's condensed table does ([Polaris Index table](https://polaris.shopify.com/components/index-table)), because bulk publishing is a desk task. The matrix keeps a sticky society column and scrolls sideways. Desktop markup keeps real `<th scope>` headers and puts mobile labels in the DOM rather than in CSS-generated content, since CSS labels may not reach assistive technology ([Adrian Roselli](https://adrianroselli.com/2017/11/a-responsive-accessible-table.html)).
+
+## Conclusion
+
+The question looked like a naming exercise. It resolves into one rule: **the sidebar lists places where staff work across societies, and the society page lists everything about one society.** Applied consistently, that rule removes Timeline and Public pages from the Societies group without deleting anything, and explains why the Documents desk stays while each society's documents become a tab. It also gives the Savings reports library exactly two homes, the Billing group and a society tab, and keeps its publish and email actions in single places. The rule also predicts where the next feature goes: a solar or wastewater service line gets a service group and a society tab, never a per-society menu item.
+
+The Savings reports page's most valuable element is not the list but the "Changed since published" badge. It is the only part of the design that catches a corrected reading or a benchmark-to-theoretical basis switch after a committee has already seen a figure. That makes it the first thing to build and test. Everything else here rests on vendor documentation and design-system guidance rather than on FirsThing's own staff. A fifteen-minute closed card sort of the roughly forty menu items with five to eight staff users is the validation NN/g recommends. It would settle the one deliberately contested choice, "Lighting" over "Electricity", before the labels harden.

@@ -36,6 +36,7 @@ import { bestKycAcross, kycDocumentsWanted } from "@/lib/kyc-society";
 import { SOCIETY_DOC_TYPES, societyDocuments } from "@/lib/society-documents";
 import { SharedDocuments, type SharedDocItem } from "./shared-documents";
 import type { SocietyDocRow } from "@/lib/society-documents";
+import { SocietyTabs } from "./society-tabs";
 
 const ALL_SERVICE_LINES = ["lighting", "pumps", "solar", "wastewater"];
 
@@ -217,18 +218,6 @@ export default async function SocietyDetailPage({ params }: { params: Promise<{ 
               location={society.location}
               flatCount={society.flatCount}
             />
-            <Link href={`/admin/societies/${society.id}/members`} className="btn-outline btn-sm">
-              Members
-            </Link>
-            <Link href={`/admin/societies/${society.id}/timeline`} className="btn-outline btn-sm">
-              Timeline
-            </Link>
-            <Link href={`/admin/societies/${society.id}/circuits`} className="btn-outline btn-sm">
-              Circuit registry
-            </Link>
-            <Link href={`/admin/societies/${society.id}/inventory`} className="btn-outline btn-sm">
-              Inventory
-            </Link>
             {/* Terminated is set only by the recorded Reject action (with a
                 reason and a date), never by picking it in a list. */}
             {!society.closedAt && <StatusControl societyId={society.id} status={society.status} />}
@@ -246,6 +235,7 @@ export default async function SocietyDetailPage({ params }: { params: Promise<{ 
           </div>
         }
       />
+      <SocietyTabs societyId={society.id} active="overview" />
 
       {society.markedDefaulterAt && (
         <div

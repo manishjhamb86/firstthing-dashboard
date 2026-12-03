@@ -10,10 +10,10 @@ import type { FiledRow } from "../recently-filed";
 const PAGE = 25;
 
 /** The full list: search, type, society and status filters, 25 to a page. */
-export function AllDocumentsClient({ rows }: { rows: FiledRow[] }) {
+export function AllDocumentsClient({ rows, initialSociety = "" }: { rows: FiledRow[]; initialSociety?: string }) {
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
-  const [society, setSociety] = useState("");
+  const [society, setSociety] = useState(initialSociety);
   const [status, setStatus] = useState<"all" | "filed" | "withdrawn">("all");
   const [page, setPage] = useState(0);
 

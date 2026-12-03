@@ -5,7 +5,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { PositionsClient } from "./positions-client";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Member positions" };
+export const metadata = { title: "Society member positions" };
 
 /** The list a society member's position is chosen from (2026-09-25). */
 export default async function PositionsPage() {
@@ -18,7 +18,7 @@ export default async function PositionsPage() {
   });
   return (
     <>
-      <PageHeader backHref="/admin/settings" title="Member positions" subtitle="The positions a society member can hold — offered as a dropdown when adding a member." />
+      <PageHeader backHref="/admin/settings" title="Society member positions" subtitle="The positions a society member can hold — offered as a dropdown when adding a member." />
       <Card className="p-5">
         <PositionsClient positions={positions.map((p) => ({ id: p.id, name: p.name, active: p.active, holders: p._count.members }))} />
       </Card>

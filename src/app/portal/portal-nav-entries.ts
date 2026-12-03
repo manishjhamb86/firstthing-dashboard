@@ -56,39 +56,40 @@ export const PORTAL_NAV_ICONS = {
  * more than once (a label restating an ordering defined elsewhere, a rule
  * duplicated instead of shared).
  */
-export function portalNavEntries(grants: Set<PortalGrant>): PortalNavEntry[] {
+export function portalNavEntries(grants: Set<PortalGrant>, opts: { hasPumpRoom?: boolean } = {}): PortalNavEntry[] {
+  // Named for what a committee member asks, not for our modules (2026-12-03,
+  // menu names audit): what did we save, what do we owe, what's installed.
   return [
     // Savings, electricity and water together (2026-12-03, user-asked).
     ...(grants.has("electricity") || grants.has("water_tanks")
       ? [{ key: "savings" as const, href: "/portal/savings", label: "Savings" }]
       : []),
-    ...(grants.has("electricity")
-      ? [{ key: "electricity" as const, href: "/portal/electricity", label: "Electricity" }]
-      : []),
-    ...(grants.has("water_tanks")
-      ? [{ key: "water" as const, href: "/portal/tanks", label: "Water tanks" }]
-      : []),
-    // The pump room is its own tab (2026-11-11, user-asked) under the same
-    // grant as the tanks — both are the society's water infrastructure, and a
-    // separate grant would need a migration plus a backfill for a split
-    // nobody has asked for.
-    ...(grants.has("water_tanks")
-      ? [{ key: "pumpRoom" as const, href: "/portal/pump-room", label: "Pump room" }]
-      : []),
     ...(grants.has("billing")
-      ? [{ key: "billing" as const, href: "/portal/billing", label: "Billing" }]
+      ? [{ key: "billing" as const, href: "/portal/billing", label: "Bills & payments" }]
       : []),
     ...(grants.has("documents")
       ? [{ key: "documents" as const, href: "/portal/documents", label: "Documents" }]
       : []),
+    ...(grants.has("electricity")
+      ? [{ key: "electricity" as const, href: "/portal/electricity", label: "Lighting & meters" }]
+      : []),
+    ...(grants.has("water_tanks")
+      ? [{ key: "water" as const, href: "/portal/tanks", label: "Water tanks" }]
+      : []),
+    // The pump room shares the tanks' grant (2026-11-11) and shows only
+    // when the society has a pump-room meter — otherwise it led to an empty
+    // page.
+    ...(grants.has("water_tanks") && opts.hasPumpRoom
+      ? [{ key: "pumpRoom" as const, href: "/portal/pump-room", label: "Pump savings" }]
+      : []),
     ...(grants.has("inventory")
-      ? [{ key: "inventory" as const, href: "/portal/inventory", label: "Inventory" }]
+      ? [{ key: "inventory" as const, href: "/portal/inventory", label: "Installed devices" }]
       : []),
     ...(grants.has("tickets_view")
-      ? [{ key: "support" as const, href: "/portal/support", label: "Support" }]
+      ? [{ key: "support" as const, href: "/portal/support", label: "Complaints & requests" }]
       : []),
     ...(grants.has("society_admin")
-      ? [{ key: "admin" as const, href: "/portal/admin", label: "Society admin" }]
+      ? [{ key: "admin" as const, href: "/portal/admin", label: "Committee & access" }]
       : []),
     // Every member may share their experience (2026-11-25) — no grant.
     { key: "testimonial" as const, href: "/portal/testimonial", label: "Share your experience" },

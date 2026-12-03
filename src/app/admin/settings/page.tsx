@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { requireAdminPage, resolveAdmin } from "@/lib/admin-permissions";
 import { isSuperAdmin } from "@/lib/super-admin";
 import { settingsSections } from "@/lib/settings-sections";
+import { isOperations } from "@/lib/admin-teams";
 import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export default async function SettingsPage() {
     pipeline: p.includes("manage_pipeline"),
     field: p.includes("manage_survey"),
     superAdmin: isSuperAdmin(admin.email),
+    operations: isOperations(admin.team),
   });
   if (sections.length === 0) redirect("/admin");
 

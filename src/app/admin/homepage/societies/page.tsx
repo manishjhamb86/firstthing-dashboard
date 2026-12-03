@@ -6,7 +6,7 @@ import { requireHomepageStaff } from "../access";
 import { SocietyStatControl } from "./society-stat-control";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Homepage results" };
+export const metadata = { title: "Featured societies" };
 
 /**
  * The societies in the homepage's "Real Buildings. Measurable Results."
@@ -20,7 +20,7 @@ export default async function HomepageSocietiesPage() {
   return (
     <>
       <PageHeader
-        title="Homepage results"
+        title="Featured societies"
         subtitle={`The homepage shows the top ${HOMEPAGE_SOCIETY_LIMIT} societies by savings — pinned ones first, then the rest by savings %, then ₹ saved. Hold one to keep it off.`}
         action={
           <Link href="/#impact" target="_blank" className="btn-secondary btn-sm">

@@ -10101,3 +10101,46 @@ report, stored theoretical vs inventory, released bill vs report). A published s
 Verified on Galaxy North Avenue-II, Nov 2026 (read-only production query): benchmark reproduces the
 report's ₹64,758.57 exactly (0.46789 kWh/day per light × 1,180 × 30 × 62.06% × ₹6.30). Not yet run:
 `pnpm build`, the migration against any database, a browser pass.
+
+## Menus renamed to what each page does, a Savings reports page, and society tabs (2026-12-03) — user-asked, from two research reports
+
+Built on branch `feat/menu-reorg-savings-reports` from `docs/research/reports/Menu names audit.md` and
+`docs/research/reports/Admin menu and savings reports.md`. No permission gate changed; every old label is a
+jump-to keyword (`OLD_NAMES` in `app-shell.tsx`).
+
+**Back office.** Field work moved to the pinned block (a field-only account no longer sees a "Deals" group
+holding only it). Approvals: Billing changes (was Corrections) · Date changes · Visit approvals · Release to
+society, each page retitled and stating which kinds it holds. Societies: Societies · Defaulters · Star partners
+· FM companies · Documents · Date checks (was Timeline; each society's own chronology is now its Records tab).
+Lighting: Savings vs benchmark · Meters · Monthly readings · Demos in progress · Light fittings catalog. Water
+unchanged. Billing: **Savings reports** (new) · Monthly close · Invoice intake · Sent emails · Retail customers
+— Deviations is off the menu (nothing in the live path raises one) and found by jump-to. Service: Society
+visits (was Customer visits). Sales (was Deals): Leads & pipeline · Website enquiries · Testimonials ·
+Featured societies (was Homepage results) · Public pages. Inventory: Stock with employees (was Who holds
+what), Scan stock. Settings: Society member positions, Monthly email template, Pump-room mailbox (Gmail),
+Email sending (AWS SES) — its subtitle corrected —, Cleanup switches, and **Water tank API (Smart Life)**
+added (operations team, its page's own gate). Founders' page card "Complaints" → "Society requests".
+
+**Customer portal.** Home · Savings · Bills & payments · Documents · Lighting & meters · Water tanks · Pump
+savings (shown only when the society has a pump-room meter) · Installed devices · Complaints & requests ·
+Committee & access · Share your experience. The phone bar follows the same order (Home · Savings · Bills &
+payments). Documents labels invoices "Invoice copy"; the Savings tab's water card is "Pump room savings"; the
+account page is "Change password".
+
+**Savings reports** (`/admin/savings-reports`, billing readers): every monitored circuit of a billing society
+for one month (default the month just closed), grouped by society, "Needs attention" first. Status per
+circuit-month (`src/lib/savings-report-status.ts`, tested): No readings · Not published · Published vN ·
+Withdrawn, with "Changed since vN" (the live snapshot rebuilt and compared with `sameSnapshot`) and the
+month's close email date. Filters (status, society, basis, search) kept in the URL. Bulk: Publish N (each
+through the circuit page's own `publishSavingsReport`, so every rule holds; refusals named per row) and
+Download PDFs (`/admin/savings-reports/pdf`, the published versions, one page each). Withdraw stays on each
+report's page; the email stays in Monthly close. A "12 months" view shows each society's worst status per month.
+
+**Society tabs** (`society-tabs.tsx`): Overview · Lighting (circuit registry) · Water · Savings reports ·
+Billing · People (members) · Service · Records (documents, timeline, public page, installed devices), each its
+own URL. Lighting/Water show only when the society has that service; Savings reports once it has a circuit.
+New tab pages: reports, water, billing, service, records. The header's Members/Timeline/Circuit
+registry/Inventory buttons went into the tabs.
+
+Verified on dev in a browser: every new and renamed page 200 with no console errors, tabs on every society
+page, no sideways scroll at 390px on Savings reports. 1,764 unit tests, `tsc`/`lint` clean.

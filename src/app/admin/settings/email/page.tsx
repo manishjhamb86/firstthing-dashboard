@@ -6,7 +6,7 @@ import { Card, CardTitle, PageHeader, StatusChip } from "@/components/ui";
 import { TestSendForm } from "./test-send-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Email" };
+export const metadata = { title: "Email sending" };
 
 // Bound to one named account (2026-10-20, user-asked). Credentials are
 // env-only (AWS_REGION/AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY — the same AWS
@@ -27,8 +27,8 @@ export default async function EmailSettingsPage() {
     <>
       <PageHeader
         backHref="/admin/settings"
-        title="Email"
-        subtitle="Sent through AWS SES when an invoice is released, to every portal account holding the billing grant for that society."
+        title="Email sending (AWS SES)"
+        subtitle="Every email the app sends — the monthly close, invoice notices and the rest — goes through AWS SES, and only from production."
         chip={!allowed ? <StatusChip tone="warn">Switched off here</StatusChip> : configured ? <StatusChip tone="ok">Configured</StatusChip> : <StatusChip tone="neu">Not configured</StatusChip>}
       />
       <div className="max-w-2xl">

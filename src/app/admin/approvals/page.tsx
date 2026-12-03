@@ -7,7 +7,7 @@ import { PENDING_APPROVAL_KIND_LABEL } from "@/lib/pending-approval";
 import { ApprovalCard } from "./approval-card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Corrections waiting for approval" };
+export const metadata = { title: "Billing changes to approve" };
 
 /**
  * Corrections to the demo process, benchmark, light-count change and
@@ -42,8 +42,8 @@ export default async function PendingApprovalsPage() {
   return (
     <>
       <PageHeader
-        title="Corrections waiting for approval"
-        subtitle="Corrections to the demo process, benchmark, light-count change and agreement — anyone else's are queued here until the named account approves them."
+        title="Billing changes to approve"
+        subtitle="Changes to a figure someone is billed on — benchmark overrides, light-count changes, demo removals and unlocks, agreement and contract dates, unit rate, load-test overrides. Other recorded dates go to Date changes."
         chip={pending.length > 0 ? <StatusChip tone="warn">{pending.length} waiting</StatusChip> : undefined}
       />
       {!canDecide && (
@@ -53,7 +53,7 @@ export default async function PendingApprovalsPage() {
       )}
       <section className="flex flex-col gap-3" aria-label="Waiting">
         {pending.length === 0 ? (
-          <EmptyState title="Nothing waiting">No correction is waiting for a decision.</EmptyState>
+          <EmptyState title="Nothing waiting">No billing change is waiting for a decision.</EmptyState>
         ) : (
           pending.map((r) => (
             <ApprovalCard

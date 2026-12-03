@@ -150,7 +150,7 @@ export default async function MonitoringDashboardPage() {
   return (
     <>
       <PageHeader
-        title="Demo monitoring"
+        title="Demos in progress"
         subtitle="Circuits still establishing a benchmark, most urgent first."
         chip={
           needsAttention > 0 ? (

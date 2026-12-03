@@ -7,6 +7,7 @@ import { CircuitList } from "./circuit-list";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { resolveCircuitRemoval } from "@/lib/circuit-removal";
 import { RestoreCircuitButton } from "./restore-circuit-button";
+import { SocietyTabs } from "../society-tabs";
 
 export default async function CircuitRegistryPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireAdminPage();
@@ -77,6 +78,7 @@ export default async function CircuitRegistryPage({ params }: { params: Promise<
         title={society.name}
         subtitle="Circuit registry — every metered circuit this society has, through its full commissioning lifecycle."
       />
+      <SocietyTabs societyId={society.id} active="lighting" />
 
       {circuits.length === 0 ? (
         <EmptyState title="No circuits yet">

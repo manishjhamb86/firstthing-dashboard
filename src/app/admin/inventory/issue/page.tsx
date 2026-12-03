@@ -42,7 +42,7 @@ export default async function IssuePage({ searchParams }: { searchParams: Promis
         subtitle="The stock leaves the office and stays in the employee's custody until they install it at the society or bring it back."
         action={
           <Link href="/admin/inventory/custody" className="btn-secondary btn-sm">
-            Who holds what
+            Stock with employees
           </Link>
         }
       />

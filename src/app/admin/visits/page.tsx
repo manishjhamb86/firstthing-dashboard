@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { MonthStateChip, VisitStatusChip } from "./visit-ui";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Customer visits" };
+export const metadata = { title: "Society visits" };
 
 const VIEWS = [
   { id: "all", label: "All", short: "All" },
@@ -58,7 +58,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
-        title={`${monthLabel(period)} visits`}
+        title={`Society visits · ${monthLabel(period)}`}
         subtitle={
           <>
             <span className="sm:hidden">One approved feedback visit per society, each month.</span>

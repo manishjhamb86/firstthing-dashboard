@@ -41,13 +41,14 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const viewer = await resolvePortalViewer();
   if (!viewer?.societyId) redirect(STALE_SESSION_EXIT);
 
-  const [theme, society, events] = await Promise.all([
+  const [theme, society, events, pumpRooms] = await Promise.all([
     resolveTheme(),
     db.society.findUnique({ where: { id: viewer.societyId }, select: { name: true } }),
     // The bell counts what this MEMBER has not seen — feed events newer than
     // their own notificationsSeenAt (null = everything is new). societyEvents
     // is cache()d, so the notifications page shares this per-request.
     societyEvents(viewer.societyId),
+    db.emsPumpMeter.count({ where: { societyId: viewer.societyId } }),
   ]);
   if (!society) redirect("/login");
 
@@ -57,8 +58,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const grants = effectiveGrants(viewer.role, viewer.grants);
 
   const entries: PortalNavEntry[] = [
-    { key: "dashboard" as const, href: "/portal", label: "Dashboard", exact: true },
-    ...portalNavEntries(grants),
+    { key: "dashboard" as const, href: "/portal", label: "Home", exact: true },
+    ...portalNavEntries(grants, { hasPumpRoom: pumpRooms > 0 }),
   ];
 
   return (

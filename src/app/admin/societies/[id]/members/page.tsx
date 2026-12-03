@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/format-date";
 import { GRANT_META } from "@/lib/portal-access";
 import { formatMobile } from "@/lib/society-members";
 import { MembersClient, type MemberRow } from "./members-client";
+import { SocietyTabs } from "../society-tabs";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Members" };
@@ -75,6 +76,7 @@ export default async function SocietyMembersPage({ params }: { params: Promise<{
         title={`${society.name} — members`}
         subtitle="Who is on the committee and staff, in which position, and how to reach them. Past members are kept."
       />
+      <SocietyTabs societyId={id} active="people" />
       <MembersClient
         societyId={id}
         rows={rows}

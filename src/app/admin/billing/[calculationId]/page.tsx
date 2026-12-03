@@ -28,12 +28,28 @@ const rupees = (n: number) =>
 
 export default async function CalculationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ calculationId: string }>;
+  searchParams: Promise<{ history?: string; from?: string }>;
 }) {
   const gate = await requireBillingReader();
   if (!gate.ok) redirect("/admin");
   const { calculationId } = await params;
+  const sp = await searchParams;
+
+  // An old link to a superseded version opens the version that bills now
+  // (2026-12-03, user-caught: an old October page still showed the figures it
+  // was replaced for). The old one stays readable with ?history=1.
+  if (sp.history !== "1") {
+    let latest = calculationId;
+    for (let i = 0; i < 50; i++) {
+      const row = await db.monthlyCalculation.findUnique({ where: { id: latest }, select: { status: true, supersededById: true } });
+      if (!row || row.status !== "superseded" || !row.supersededById) break;
+      latest = row.supersededById;
+    }
+    if (latest !== calculationId) redirect(`/admin/billing/${latest}?from=${calculationId}`);
+  }
 
   const calc = await db.monthlyCalculation.findUnique({
     where: { id: calculationId },
@@ -197,10 +213,18 @@ export default async function CalculationPage({
     <>
       {/* A superseded version is still readable — it is what a society may
           have been shown — but it must never read as the live figure. */}
+      {sp.from && (
+        <PageRibbon tone="neutral">
+          The link you followed was to an earlier version of this month; this is the version that bills now.{" "}
+          <Link href={`/admin/billing/${sp.from}?history=1`} className="underline font-medium">
+            Open the earlier version
+          </Link>
+        </PageRibbon>
+      )}
       {calc.status === "superseded" && calc.supersededBy && (
         <PageRibbon tone="neutral">
           This is version {calc.version}, superseded by{" "}
-          <Link href={`/admin/billing/${calc.supersededBy.id}`} className="underline font-medium">
+          <Link href={`/admin/billing/${calc.supersededBy.id}?history=1`} className="underline font-medium">
             version {calc.supersededBy.version}
           </Link>
           . It is kept as the record of what this month once computed to; the newer

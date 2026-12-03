@@ -17,6 +17,7 @@ export function PublishReportButton({
   publishedVersion,
   publishedAt,
   hasFee,
+  upToDate = false,
 }: {
   publishedId: string | null;
   circuitId: string;
@@ -24,6 +25,8 @@ export function PublishReportButton({
   publishedVersion: number | null;
   publishedAt: string | null;
   hasFee: boolean;
+  /** The published copy already matches this page — nothing to publish. */
+  upToDate?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -70,9 +73,15 @@ export function PublishReportButton({
 
   return (
     <span className="no-print inline-flex flex-col items-end gap-1">
-      <button type="button" className="btn-secondary" disabled={pending} onClick={publish}>
-        {pending ? "Publishing…" : publishedVersion ? "Publish update to society" : "Publish to society"}
-      </button>
+      {upToDate && !pending ? (
+        <button type="button" className="btn-neutral" disabled aria-disabled="true">
+          Up to date with the society
+        </button>
+      ) : (
+        <button type="button" className="btn-secondary" disabled={pending} onClick={publish}>
+          {pending ? "Publishing…" : publishedVersion ? "Publish update to society" : "Publish to society"}
+        </button>
+      )}
       <span className="text-[11.5px]" style={{ color: message?.tone === "bad" ? "var(--bad-fg)" : "var(--text-subtle)" }}>
         {message
           ? message.text

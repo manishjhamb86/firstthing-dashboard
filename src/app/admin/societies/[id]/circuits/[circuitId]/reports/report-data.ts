@@ -465,6 +465,23 @@ export async function buildMonthlySnapshot(
 
 /** Two snapshots say the same thing — the generated stamp aside. */
 export function sameSnapshot(a: SavingsReportSnapshot, b: SavingsReportSnapshot): boolean {
-  const strip = (s: SavingsReportSnapshot) => JSON.stringify({ ...s, generatedAt: "" });
+  // Key order ignored (2026-12-03, user-caught: "Publish update" straight
+  // after publishing) — Postgres's jsonb stores an object's keys in its own
+  // order, so the published copy never text-matched the page's.
+  const strip = (s: SavingsReportSnapshot) => canonicalJson({ ...s, generatedAt: "" });
   return strip(a) === strip(b);
+}
+
+/** JSON with every object's keys sorted and undefined members dropped. */
+function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? "null" : canonicalJson(x))).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "null";
 }

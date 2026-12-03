@@ -1694,6 +1694,30 @@ textarea.field {
   .report-summary-foot {
     font-size: 10.5px;
   }
+  /* The fixed spaces keep the screen still from month to month; paper shows
+     one month, so they give the room back (2026-12-03, printed on 2 pages). */
+  .report-summary-fixed,
+  .report-summary-note,
+  .report-summary-foot {
+    min-height: 0;
+  }
+  .report-summary-fixed {
+    margin-top: 4px;
+    font-size: 9.5px;
+    line-height: 1.35;
+  }
+  .report-summary-card .text-\[22px\] {
+    font-size: 16px;
+  }
+  .report-summary-card .text-\[19px\] {
+    font-size: 14px;
+  }
+  .report-summary-card .mt-4 {
+    margin-top: 6px;
+  }
+  .report-summary-card .mt-1\.5 {
+    margin-top: 2px;
+  }
 }
 
 /* The answer, given before the evidence. */

@@ -6,7 +6,7 @@ import { monthShort } from "@/lib/format-date";
 import { notFound, redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { db } from "@/lib/db";
-import { buildMonthlySnapshot, buildMonthlyTrace, loadCircuitReport, monthsWithData } from "../report-data";
+import { buildMonthlySnapshot, buildMonthlyTrace, loadCircuitReport, monthsWithData, sameSnapshot, type SavingsReportSnapshot } from "../report-data";
 import { CalculationTrace } from "../calculation-trace";
 import { MonthlySavingsSheet } from "../monthly-sheet";
 import { sheetAgreement } from "@/lib/agreement-tolerance";
@@ -113,8 +113,11 @@ export default async function MonthlyReportPage({
   const published = await db.publishedSavingsReport.findFirst({
     where: { circuitId, period: month, voidedAt: null },
     orderBy: { version: "desc" },
-    select: { id: true, version: true, publishedAt: true },
+    select: { id: true, version: true, publishedAt: true, snapshot: true },
   });
+  // Nothing to publish when the published copy already says what this page
+  // says (2026-12-03, user-asked) — the same comparison the monthly close uses.
+  const upToDate = published ? sameSnapshot(published.snapshot as unknown as SavingsReportSnapshot, snapshot) : false;
   const shortMonth = monthShort;
   // Two Februaries in one picker have to be told apart, so the year appears
   // only when the months actually span more than one.
@@ -157,6 +160,7 @@ export default async function MonthlyReportPage({
             publishedVersion={published?.version ?? null}
             publishedAt={published?.publishedAt.toISOString() ?? null}
             hasFee={snapshot.fee !== null}
+            upToDate={upToDate}
           />
           <PrintButton />
         </div>

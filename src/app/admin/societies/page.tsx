@@ -76,7 +76,7 @@ export default async function SocietiesPage({
     <>
       <PageHeader
         title="Societies"
-        subtitle="Every society on record, newest billing start first. Click a heading to sort by it."
+        subtitle="Societies billing now, newest billing start first — choose All or a status to see the rest. Click a heading to sort by it."
         action={
           <Link href="/admin/societies/new" className="btn-primary">
             New society
@@ -91,7 +91,7 @@ export default async function SocietiesPage({
         <Stat label="No circuit yet" value={withoutCircuits} detail={withoutCircuits === 0 ? "every society has one" : "nothing to bill against"} />
       </StatRow>
 
-      <SocietiesTable rows={rows} initialQuery={(q ?? "").trim()} initialTab={status ?? "all"} />
+      <SocietiesTable rows={rows} initialQuery={(q ?? "").trim()} initialTab={status ?? "active"} />
     </>
   );
 }

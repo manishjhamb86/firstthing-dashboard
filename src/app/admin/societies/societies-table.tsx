@@ -39,13 +39,15 @@ export function SocietiesTable({
   initialTab: string;
 }) {
   const [query, setQuery] = useState(initialQuery);
-  const [tab, setTab] = useState<Tab>((STATUS_TABS as readonly string[]).includes(initialTab) ? (initialTab as Tab) : "all");
+  const [tab, setTab] = useState<Tab>((STATUS_TABS as readonly string[]).includes(initialTab) ? (initialTab as Tab) : "active");
   const [sortKey, setSortKey] = useState<SortKey>("started");
   const [dir, setDir] = useState<SortDir>("desc");
 
   function remember(q: string, t: Tab) {
     const params = new URLSearchParams();
-    if (t !== "all") params.set("status", t);
+    // Active (billing) is the default view (2026-12-03, user-asked); every
+    // other tab, All included, is kept in the address.
+    if (t !== "active") params.set("status", t);
     if (q.trim()) params.set("q", q.trim());
     const qs = params.toString();
     window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);

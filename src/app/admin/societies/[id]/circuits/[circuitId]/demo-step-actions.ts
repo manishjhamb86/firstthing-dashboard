@@ -19,6 +19,7 @@ import { resolveAdmin } from "@/lib/admin-permissions";
 import { canOwn, teamMeta } from "@/lib/admin-teams";
 import { eventTitle } from "@/lib/schedule";
 import { logger } from "@/lib/logger";
+import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 import { formatDate } from "@/lib/format-date";
 import { logChange } from "@/lib/change-log";
 import { isDemoMode } from "@/lib/demo-mode";
@@ -942,6 +943,14 @@ export async function setBenchmarkOverride(input: { circuitId: string; pct: numb
     await finish(tx, input.circuitId, a.admin.id);
   });
   logger.info("circuit.benchmark_override", { actorId: a.admin.id, circuitId: input.circuitId, pct: input.pct });
+  // The agreed saving is what every month is billed on, so the released
+  // months follow it as new versions — the invoices themselves untouched
+  // (2026-12-03, user's rule: a bill shows the agreed figure as it stands).
+  try {
+    await rederiveInvoiceMonthsAfterRescale(circuit.id, "0000-00", a.admin.id);
+  } catch (err) {
+    logger.warn("circuit.benchmark_override_rederive_failed", { circuitId: circuit.id, error: err instanceof Error ? err.message : String(err) });
+  }
   revalidatePath(`/admin/societies/${circuit.societyId}/circuits/${circuit.id}`);
   return { ok: true };
 }

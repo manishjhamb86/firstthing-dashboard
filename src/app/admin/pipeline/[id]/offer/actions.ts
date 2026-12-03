@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { generateDemoReportInternal } from "../report/actions";
 import { requireAdminPermission } from "@/lib/admin-permissions";
 import { logger } from "@/lib/logger";
+import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 import {
   ALLOWED_TOLERANCE_PCT,
   BENCHMARK_MAX_PCT,
@@ -639,6 +640,15 @@ export async function correctAcceptedOfferTerms(
     }
   });
   logger.info("offer.terms_corrected", { actorId: actor.id, pipelineId, offerId, contractVersionId: version?.id ?? null, fee });
+  // Released months follow the corrected agreed saving as new versions; the
+  // invoices themselves stay as billed.
+  for (const t of newTerms) {
+    try {
+      await rederiveInvoiceMonthsAfterRescale(t.circuitId, "0000-00", actor.id);
+    } catch (err) {
+      logger.warn("offer.terms_rederive_failed", { circuitId: t.circuitId, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
   revalidatePath(`/admin/pipeline/${pipelineId}/offer`);
   revalidatePath(`/admin/pipeline/${pipelineId}`);
   return { ok: true };

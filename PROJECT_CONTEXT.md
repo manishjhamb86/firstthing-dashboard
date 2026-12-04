@@ -10192,3 +10192,28 @@ late-fee line. `isLateFeeLine` keeps such a line from being read as a savings fe
 services code). Rules: pure `src/lib/dues.ts` (tested); reads and the sweep: `src/lib/dues-loader.ts`; the
 `arrears_sweep` job now runs `sweepAllDues` (the old 17-day suspension logic and the same-day-confirmation
 rule are gone). Migration `20261204090000_late_fees_and_dues_hold` is additive.
+
+## The signed agreement read by AI, confirmed by a person, then saved (2026-12-04) — user-asked
+
+"Use AI to read the agreement and auto fill the data after confirming with the user — read and put in a temp
+field, show the data and ask to confirm; once confirmed save permanently." On the agreement page (main
+admin account, as the correction it feeds): **Read the agreement with AI** reads the signed copy
+(`src/lib/agreement-extract.ts`, Gemini with model fallback) for each area's minimum lights,
+pre-installation consumption per month and agreed saving %, the pricing (share or fixed fee, the party
+named), unit rate, tolerance, term, spare lights and the late fee. Every figure comes with the words it was
+read from; anything unclear comes back as a question, never a guess.
+
+The reading waits in `Agreement.termsExtraction` (temporary; migration
+`20261204130000_agreement_terms_extraction`). A scanned agreement took ~3½ minutes to read on dev — longer
+than the proxy in front of the app waits — so the read runs in `after()` and the page shows "Reading…" and
+refreshes itself; a read the server never finished (a restart) is offered again after 10 minutes. The review
+(`agreement-read-panel.tsx`, pure proposal in `src/lib/agreement-terms.ts`, tested) shows each term beside
+what is on record, amber where they differ, editable. **Confirm and save** goes through the existing
+`correctAcceptedOfferTerms` (the accepted offer and the contract's terms in force; the pre-installation
+figure recorded as the agreement's own) and `setLateFeeTerms`, with the reason "Read from the signed
+agreement (<file>) and confirmed by <email>", then clears the reading. **Discard** saves nothing.
+
+Verified on dev against Gaur Saundaryam's real signed copy: read 2,000 lights, 28,800 kWh/month, 62.43%,
+FirsThing 40% / society 60%, ₹6.67, ±5%, 36 months, 50 spare lights, late fee 1% after two consecutive
+months, and asked about the blank signing date; confirming wrote exactly those into the offer and contract
+and the change log, and cleared the reading. Dev restored afterwards.

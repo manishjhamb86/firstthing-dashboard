@@ -2228,10 +2228,17 @@ model Agreement {
 
   // AC-3's hard gate: without the executed scan the pipeline cannot advance
   // to installation, because installation commits FirsThing's own capital.
-  executedS3Key    String?   @map("executed_s3_key")
-  executedFileName String?   @map("executed_file_name")
-  uploadedAt       DateTime? @map("uploaded_at")
-  uploadedById     String?   @map("uploaded_by_id")
+  executedS3Key      String?   @map("executed_s3_key")
+  executedFileName   String?   @map("executed_file_name")
+  /// What the AI read from the signed agreement, waiting for a person to
+  /// confirm it (2026-12-04, user-asked). Temporary: nothing here is a term
+  /// of record; confirming writes the terms into the accepted offer and the
+  /// contract, and clears this.
+  termsExtraction    Json?     @map("terms_extraction")
+  termsExtractedAt   DateTime? @map("terms_extracted_at")
+  termsExtractedById String?   @map("terms_extracted_by_id")
+  uploadedAt         DateTime? @map("uploaded_at")
+  uploadedById       String?   @map("uploaded_by_id")
 
   // AC-5 — the physically-signed document is authoritative, but where it
   // differs from the accepted offer that difference must be visible rather

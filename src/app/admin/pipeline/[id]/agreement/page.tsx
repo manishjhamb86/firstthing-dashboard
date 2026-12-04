@@ -11,6 +11,9 @@ import { isSuperAdmin } from "@/lib/super-admin";
 import { parseAdditionalCharges } from "@/lib/additional-charges";
 import { AdditionalChargesForm } from "./additional-charges-form";
 import { LateFeeForm } from "./late-fee-form";
+import { AgreementReading, AgreementReadPanel, ReadAgreementButton } from "./agreement-read-panel";
+import { proposeTerms } from "@/lib/agreement-terms";
+import type { ExtractedAgreement } from "@/lib/agreement-extract";
 import { ALLOWED_TOLERANCE_PCT, termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
 import { CorrectTermsForm } from "../offer/correct-terms-form";
 import { Card, CardTitle, EmptyState, PageHeader, StatusChip } from "@/components/ui";
@@ -67,6 +70,17 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
   // A recorded file that is not in the bucket (the data import's agreements)
   // gets a plain statement and an upload, never a link that fails.
   const scanMissing = agreement?.executedS3Key ? (await s3ObjectExists(agreement.executedS3Key)) === false : false;
+  // The AI reading of the signed agreement, waiting to be confirmed (2026-12-04).
+  const readState = ((): { kind: "none" } | { kind: "reading"; startedAt: string } | { kind: "failed"; error: string } | { kind: "read" } => {
+    const x = agreement?.termsExtraction as { status?: string; startedAt?: string; error?: string; areas?: unknown } | null | undefined;
+    if (!x) return { kind: "none" };
+    if (x.status === "reading" && x.startedAt) {
+      // A read the server never finished (a restart) is offered again after 10 minutes.
+      return new Date().getTime() - new Date(x.startedAt).getTime() < 10 * 60_000 ? { kind: "reading", startedAt: x.startedAt } : { kind: "failed", error: "The last reading did not finish — read it again." };
+    }
+    if (x.status === "failed") return { kind: "failed", error: x.error ?? "The agreement could not be read." };
+    return Array.isArray(x.areas) ? { kind: "read" } : { kind: "none" };
+  })();
   const contractStatus = contract ? statusMeta(CONTRACT_STATUS, contract.status) : null;
   const currentTerms = contract?.versions[0] ?? null;
   // Billing start (2026-09-30, user-asked) — the completion certificate's
@@ -352,6 +366,46 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
               </p>
               {canCorrectDates && currentTerms && (
                 <UnitRateCorrectionControl pipelineId={pipeline.id} rate={currentTerms.unitElectricityRate} live={!demoMode} />
+              )}
+              {/* Read the signed agreement with AI, check it, confirm it
+                  (2026-12-04) — the main admin account only, as the
+                  correction it feeds. */}
+              {isSuperAdmin(session.user.email) && agreement?.executedS3Key && !scanMissing && agreement.offer?.status === "accepted" && (
+                readState.kind === "reading" ? (
+                  <AgreementReading startedAt={readState.startedAt} />
+                ) : readState.kind === "read" && agreement.termsExtractedAt ? (
+                  <div className="mt-4">
+                    <AgreementReadPanel
+                      pipelineId={pipeline.id}
+                      readAt={agreement.termsExtractedAt.toISOString()}
+                      tolerances={[...ALLOWED_TOLERANCE_PCT]}
+                      proposal={proposeTerms(agreement.termsExtraction as unknown as ExtractedAgreement, {
+                        circuits: ((agreement.offer.circuitTerms as OfferCircuitTerm[]) ?? []).map((t) => {
+                          const lights = termPricedLights(t);
+                          const perDay = t.preInstallKwhPerDay ?? (t.meteredLightCount > 0 ? ((t.preInstallBaseline ?? 0) / t.meteredLightCount) * lights : null);
+                          return {
+                            circuitId: t.circuitId,
+                            label: t.location ? `${t.location} · ${t.lightType}` : t.lightType,
+                            lights,
+                            kwhPerMonth: perDay === null ? null : Math.round(perDay * 30 * 100) / 100,
+                            savingsPct: t.benchmarkSavingsPct,
+                          };
+                        }),
+                        pricingModel: agreement.offer.pricingModel === "lump_sum" ? "lump_sum" : "revenue_share",
+                        firsthingSharePct: agreement.offer.revenueSharePct === null ? null : 100 - agreement.offer.revenueSharePct,
+                        lumpSumMonthlyFee: agreement.offer.lumpSumMonthlyFee,
+                        unitElectricityRate: agreement.offer.unitElectricityRate,
+                        tolerancePct: agreement.offer.tolerancePct,
+                        termMonths: agreement.offer.termMonths,
+                        spareStockCount: agreement.offer.spareStockCount,
+                        lateFeePct: contract?.lateFeePct ?? null,
+                        lateFeeAfterMonths: contract?.lateFeeAfterMonths ?? 1,
+                      })}
+                    />
+                  </div>
+                ) : (
+                  <ReadAgreementButton pipelineId={pipeline.id} failed={readState.kind === "failed" ? readState.error : null} />
+                )
               )}
               {/* Correct the agreed terms to match the signed agreement
                   (2026-12-02) — the main admin account only; the same

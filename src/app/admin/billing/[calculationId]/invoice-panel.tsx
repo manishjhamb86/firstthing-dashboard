@@ -5,11 +5,10 @@ import { PaymentCorrection } from "./payment-correction";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardTitle, ErrorText, StatusChip } from "@/components/ui";
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import {
   acknowledgeMismatch,
   attachInvoice,
-  confirmPaymentStatus,
   getInvoiceDownloadUrl,
   getInvoiceUploadUrl,
   getPaymentAttachmentUploadUrl,
@@ -56,14 +55,8 @@ export type InvoiceState = {
   paymentStatusConfirmedAt: string | null;
 } | null;
 
-/** What the arrears_sweep job (scripts/job-worker.ts) already computed —
- *  this screen only ever displays CON-13's clock, never recomputes it with
- *  different logic. */
-export type ArrearsView = {
-  phase: "not_released" | "current" | "overdue" | "warning" | "suspended" | "paid";
-  daysUntilSuspension: number | null;
-  suspendDueAt: string | null;
-} | null;
+/** The society's dues under the late-fee and hold rules (2026-12-04), in words. */
+export type ArrearsView = { lines: string[]; hold: boolean } | null;
 
 const rupees = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -299,16 +292,6 @@ export function InvoicePanel({
     window.open(r.url, "_blank", "noopener,noreferrer");
   }
 
-  function submitConfirmStatus() {
-    setError(null);
-    startTransition(async () => {
-      const result = await confirmPaymentStatus(calculationId);
-      if (result.error) return setError(result.error);
-      setNotice("Confirmed — still unpaid as of today.");
-      router.refresh();
-    });
-  }
-
   async function downloadInvoice() {
     setError(null);
     const result = await getInvoiceDownloadUrl(calculationId);
@@ -532,28 +515,14 @@ export function InvoicePanel({
             </div>
           )}
 
-          {invoice.status !== "attached" && invoice.status !== "paid" && arrears && (
+          {invoice.status !== "attached" && invoice.status !== "paid" && arrears && arrears.lines.length > 0 && (
             <div className="border-t pt-4" style={{ borderColor: "var(--border-subtle)" }}>
               <p className="lbl mb-1">Following up</p>
-              <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
-                {arrears.phase === "suspended"
-                  ? "Suspended — field servicing is paused until this is paid."
-                  : arrears.daysUntilSuspension !== null && arrears.daysUntilSuspension > 0
-                    ? `${arrears.daysUntilSuspension} day${arrears.daysUntilSuspension === 1 ? "" : "s"} until suspension, if it stays unpaid.`
-                    : "Suspension is due — the next automated pass decides it."}
-              </p>
-              <p className="mt-1 text-[12.5px]" style={{ color: "var(--text-subtle)" }}>
-                {invoice.paymentStatusConfirmedAt
-                  ? `Payment status last confirmed against Zoho ${formatDateTime(new Date(invoice.paymentStatusConfirmedAt))}.`
-                  : "Payment status has never been confirmed against Zoho."}{" "}
-                A suspension only ever fires against a same-day confirmation (the safety rule) —
-                recording a payment confirms it too.
-              </p>
-              {isOps && (
-                <button type="button" className="btn-outline mt-2" disabled={pending} onClick={submitConfirmStatus}>
-                  {pending ? "Saving…" : "Confirm — still unpaid as of today"}
-                </button>
-              )}
+              {arrears.lines.map((l) => (
+                <p key={l} className="text-[13px]" style={{ color: arrears.hold ? "var(--bad-fg)" : "var(--text-muted)" }}>
+                  {l}
+                </p>
+              ))}
             </div>
           )}
 

@@ -34,6 +34,7 @@ import { describeSync, refetchZohoIntake, reprocessReleasedInvoice, runZohoSync 
 import {
   allocateLine, mergeByCircuit,
   arithmeticReport,
+  isLateFeeLine,
   lineAllocations,
   openItems,
   type CircuitOption,
@@ -567,6 +568,15 @@ export async function submitIntake(intakeId: string, review: Review): Promise<Re
         },
       },
     });
+
+    // Late fees (2026-12-04): a late-fee line on this invoice bills the
+    // society's late fees charged before it was issued and not yet billed.
+    if (review.lines.some((l) => isLateFeeLine(l.description))) {
+      await tx.lateFeeCharge.updateMany({
+        where: { societyId, billedOnInvoiceId: null, voidedAt: null, chargedAt: { lte: new Date(`${review.invoiceDate}T23:59:59Z`) } },
+        data: { billedOnInvoiceId: invoice.id, billedAt: now },
+      });
+    }
 
     if (paid) {
       await tx.payment.create({

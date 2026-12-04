@@ -662,3 +662,57 @@ export async function setAdditionalCharges(
   revalidatePath(`/admin/pipeline/${pipelineId}/agreement`);
   return { ok: true };
 }
+
+/**
+ * The contract's late fee (2026-12-04, the user's rule): a % of what is
+ * unpaid past due, charged each time a bill's due date passes unpaid, and
+ * how many bills in a row must be late before it starts. Taken from the
+ * signed agreement by the operations lead, with a reason; it applies only to
+ * bills falling due after it is recorded, never to earlier ones.
+ */
+export async function setLateFeeTerms(
+  pipelineId: string,
+  input: { pct: number | null; afterMonths: number; reason: string },
+): Promise<{ error?: string; ok?: true }> {
+  const actor = await resolveAdmin();
+  if (!actor) return { error: "Your session is no longer valid. Sign in again." };
+  const isOps = actor.permissions.includes("manage_pipeline") && actor.permissions.includes("manage_survey");
+  if (!isOps) {
+    logger.warn("contract.late_fee_refused", { actorId: actor.id, pipelineId, reason: "not_operations_lead" });
+    return { error: "The late fee is set by the operations lead (pipeline and field permissions)." };
+  }
+  if (!input.reason.trim()) return { error: "Say where the late fee comes from — the agreement's clause, or why it changed." };
+  if (input.pct !== null && (!Number.isFinite(input.pct) || input.pct <= 0 || input.pct > 10)) {
+    return { error: "Enter the late fee as a % of the unpaid amount per month, above 0 and at most 10." };
+  }
+  if (!Number.isInteger(input.afterMonths) || input.afterMonths < 1 || input.afterMonths > 12) {
+    return { error: "Late fees start after 1 to 12 late bills in a row." };
+  }
+  const contract = await db.contract.findUnique({ where: { pipelineId }, select: { id: true, lateFeePct: true, lateFeeAfterMonths: true, lateFeeSetAt: true } });
+  if (!contract) return { error: "There is no contract on record for this deal yet." };
+  const rateChanged = contract.lateFeePct !== input.pct;
+  await db.$transaction(async (tx) => {
+    await tx.contract.update({
+      where: { id: contract.id },
+      data: {
+        lateFeePct: input.pct,
+        lateFeeAfterMonths: input.afterMonths,
+        // A new or changed rate applies from now on; an unchanged rate keeps its date.
+        ...(rateChanged ? { lateFeeSetAt: input.pct === null ? null : new Date() } : {}),
+      },
+    });
+    await logChange(tx, {
+      entity: "contract",
+      entityId: contract.id,
+      kind: "edit",
+      field: "lateFee",
+      oldValue: { pct: contract.lateFeePct, afterMonths: contract.lateFeeAfterMonths },
+      newValue: { pct: input.pct, afterMonths: input.afterMonths },
+      reason: input.reason.trim(),
+      actorId: actor.id,
+    });
+  });
+  logger.info("contract.late_fee_set", { actorId: actor.id, pipelineId, contractId: contract.id, pct: input.pct, afterMonths: input.afterMonths });
+  revalidatePath(`/admin/pipeline/${pipelineId}/agreement`);
+  return { ok: true };
+}

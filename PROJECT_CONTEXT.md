@@ -10163,3 +10163,32 @@ credentials cannot delete.
 Same day: the 10 data-import agreements whose PDFs were never uploaded (their links answered S3's
 AccessDenied, its reply for a missing key) were re-uploaded by the user after the agreement page learned to
 check the file is in the bucket and offer the upload when it is not (`s3ObjectExists` in `src/lib/s3.ts`).
+
+## Late fees, the dues hold and the termination date (2026-12-04) — user-specified, replacing CON-13's clock
+
+**The user's rules, settled one question at a time:** an unpaid bill brings a late fee on the next invoice;
+another late month brings it again on the whole pending amount; a run of unpaid months puts the account on
+hold (portal limited, services paused); a stated date after that, services are terminated. The portal says
+it all plainly. Recorded as a CON-13 amendment in `00-intake.md`.
+
+**Choices:** late fee = a % of the amount unpaid past due, charged once per late bill (`LateFeeCharge`, one
+per trigger bill, fixed when charged, voided not edited); the rate is per contract with **no default**
+(`Contract.lateFeePct`, set by the operations lead on the agreement page with a reason, ChangeLog) and so is
+how many late bills in a row before it starts (`lateFeeAfterMonths`, default 1). Hold = `monthsBeforeHold`
+bills in a row unpaid past due (default 3); termination date = hold + `daysToTerminate` (default 30); both in
+Settings → Late payment & hold (`DuesSetting`). On hold the portal opens only Bills & payments, Documents and
+the account page (`HoldGate`); termination stays operations' act — the system notifies, never terminates.
+Paying everything past due lifts the hold; recording a payment re-runs the society's sweep at once.
+
+**Safeguards, because the rules would otherwise act on history:** only bills falling due from
+`DuesSetting.startsOn` count (set when the row is first written — the first sweep after deploy), and a late
+fee applies only to bills falling due after the contract's rate was recorded (`lateFeeSetAt`). Operations
+is notified 3 days before a hold (a payment nobody recorded would otherwise hold a society that has paid)
+and when a termination date passes.
+
+**How the fee reaches the invoice:** Zoho is read-only from here, so Monthly close lists the late fee to add
+("Late fee" line) and intake marks the society's unbilled late fees billed when a submitted invoice carries a
+late-fee line. `isLateFeeLine` keeps such a line from being read as a savings fee (it is usually under a 99xx
+services code). Rules: pure `src/lib/dues.ts` (tested); reads and the sweep: `src/lib/dues-loader.ts`; the
+`arrears_sweep` job now runs `sweepAllDues` (the old 17-day suspension logic and the same-day-confirmation
+rule are gone). Migration `20261204090000_late_fees_and_dues_hold` is additive.

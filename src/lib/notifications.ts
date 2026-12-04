@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { formatDate } from "@/lib/format-date";
+import { duesSettings, loadSocietyDues } from "@/lib/dues-loader";
 import { loadShowcaseAdmin } from "@/lib/star-showcase-loader";
 import { db } from "@/lib/db";
 import { circuitName } from "@/lib/meter-view";
@@ -51,6 +53,8 @@ export const NOTIFICATION_KIND_LABEL: Record<string, string> = {
   demo_post_variance: "Demo reading — after range",
   demo_readings_missing: "Demo readings missing",
   showcase_review: "Star partner to review",
+  billing_hold_soon: "Goes on hold soon",
+  billing_termination_due: "Termination date passed",
 };
 
 // "offline"/"billing_suspended"/an unrecognised future kind default to the
@@ -243,6 +247,67 @@ const openInvoiceNotifications = cache(async (): Promise<Notification[]> => {
     include: invoiceInclude,
   });
   return invoicesToNotifications(rows);
+});
+
+/**
+ * The dues rules' two moments operations must act on (2026-12-04): a society
+ * that goes on hold within 3 days unless a payment is recorded (a payment
+ * nobody has entered would otherwise hold a society that has paid), and one
+ * whose termination date has passed unpaid. Read from the rows the sweep
+ * writes; only societies already close to a hold are fully re-read.
+ */
+const openDuesNotifications = cache(async (): Promise<Notification[]> => {
+  const now = new Date();
+  const settings = await duesSettings();
+  const [held, overdue] = await Promise.all([
+    db.society.findMany({ where: { duesHoldSince: { not: null }, duesTerminateOn: { lte: now } }, select: { id: true, name: true, duesHoldSince: true, duesTerminateOn: true } }),
+    db.billingInvoice.groupBy({ by: ["monthlyCalculationId"], where: { voidedAt: null, status: "overdue" } }),
+  ]);
+  const out: Notification[] = held.map((s) => ({
+    id: `dues-terminate-${s.id}`,
+    kind: "billing_termination_due",
+    message: `${s.name}'s termination date, ${formatDate(s.duesTerminateOn)}, has passed unpaid. Terminate it or record the payment.`,
+    openedAt: s.duesTerminateOn!.toISOString(),
+    closedAt: null,
+    closedReason: null,
+    acknowledgedAt: null,
+    raiseCount: 0,
+    subject: s.name,
+    societyName: s.name,
+    societyId: s.id,
+    circuitLabel: null,
+    ownerLabel: null,
+    href: `/admin/societies/${s.id}/billing`,
+  }));
+  if (overdue.length > 0) {
+    const calcs = await db.monthlyCalculation.findMany({ where: { id: { in: overdue.map((o) => o.monthlyCalculationId) } }, select: { societyId: true } });
+    const perSociety = new Map<string, number>();
+    for (const c of calcs) perSociety.set(c.societyId, (perSociety.get(c.societyId) ?? 0) + 1);
+    const near = [...perSociety.entries()].filter(([, n]) => n >= settings.monthsBeforeHold - 1).map(([id]) => id);
+    const societies = near.length ? await db.society.findMany({ where: { id: { in: near }, duesHoldSince: null }, select: { id: true, name: true } }) : [];
+    for (const soc of societies) {
+      const d = await loadSocietyDues(soc.id, now);
+      const n = d.nextDue;
+      if (!n?.holdIfMissed || n.dueDate.getTime() - now.getTime() > 3 * 86_400_000) continue;
+      out.push({
+        id: `dues-hold-${soc.id}`,
+        kind: "billing_hold_soon",
+        message: `${soc.name} goes on hold after ${formatDate(n.dueDate)} unless ${n.number} is paid — ${d.consecutiveUnpaid} bills already unpaid. Record any payment received.`,
+        openedAt: now.toISOString(),
+        closedAt: null,
+        closedReason: null,
+        acknowledgedAt: null,
+        raiseCount: 0,
+        subject: soc.name,
+        societyName: soc.name,
+        societyId: soc.id,
+        circuitLabel: null,
+        ownerLabel: null,
+        href: `/admin/societies/${soc.id}/billing`,
+      });
+    }
+  }
+  return out;
 });
 
 /**
@@ -704,6 +769,7 @@ export const openNotifications = cache(async (): Promise<Notification[]> => {
   const all = [
     ...alertRows.filter((a) => !alertContextClosed(a)).map(toNotification),
     ...invoiceNotifications,
+    ...(await openDuesNotifications()),
     ...inspectionNotifications,
     ...ticketNotifications,
     ...helpNotifications,

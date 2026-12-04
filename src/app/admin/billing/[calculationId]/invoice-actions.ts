@@ -1,5 +1,7 @@
 "use server";
 
+import { sweepSocietyDues } from "@/lib/dues-loader";
+
 // FEAT-053/CON-33 — attach the Zoho-generated tax invoice, reconcile it
 // against this month's computed total, and release the month once it is
 // either matched or an acknowledged mismatch. The BillingInvoice model and
@@ -335,7 +337,18 @@ export async function recordPayment(input: {
     method: p.method,
     attachments: attachments.length,
   });
+  // A payment can lift a hold or stop a late fee: the society's dues are
+  // re-read now, not at the next nightly sweep (2026-12-04).
+  const calcSociety = await db.monthlyCalculation.findUnique({ where: { id: input.calculationId }, select: { societyId: true } });
+  if (calcSociety) {
+    try {
+      await sweepSocietyDues(calcSociety.societyId);
+    } catch (e) {
+      logger.error("dues.sweep_after_payment_failed", { societyId: calcSociety.societyId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
   revalidatePath(`/admin/billing/${input.calculationId}`);
+  revalidatePath("/portal", "layout");
   return {};
 }
 

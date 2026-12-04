@@ -10,6 +10,7 @@ import { requireAdminPage } from "@/lib/admin-permissions";
 import { isSuperAdmin } from "@/lib/super-admin";
 import { parseAdditionalCharges } from "@/lib/additional-charges";
 import { AdditionalChargesForm } from "./additional-charges-form";
+import { LateFeeForm } from "./late-fee-form";
 import { ALLOWED_TOLERANCE_PCT, termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
 import { CorrectTermsForm } from "../offer/correct-terms-form";
 import { Card, CardTitle, EmptyState, PageHeader, StatusChip } from "@/components/ui";
@@ -330,6 +331,14 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
                     </div>
                   )}
                   <div>
+                    <dt className="lbl">Late fee</dt>
+                    <dd className="num">
+                      {contract?.lateFeePct == null
+                        ? "None recorded"
+                        : `${contract.lateFeePct}% of the unpaid amount per month${contract.lateFeeAfterMonths > 1 ? `, after ${contract.lateFeeAfterMonths} late bills in a row` : ""}${contract.lateFeeSetAt ? ` · from bills due after ${formatDate(contract.lateFeeSetAt)}` : ""}`}
+                    </dd>
+                  </div>
+                  <div>
                     <dt className="lbl">Terms version</dt>
                     <dd className="num">
                       v{currentTerms.version}, effective {formatDate(currentTerms.effectiveFrom)}
@@ -374,6 +383,11 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
               {isSuperAdmin(session.user.email) && currentTerms && (
                 <div className="mt-3">
                   <AdditionalChargesForm pipelineId={pipeline.id} charges={parseAdditionalCharges(currentTerms.additionalCharges)} />
+                </div>
+              )}
+              {contract && session.user.adminPermissions.includes("manage_pipeline") && session.user.adminPermissions.includes("manage_survey") && (
+                <div className="mt-3">
+                  <LateFeeForm pipelineId={pipeline.id} pct={contract.lateFeePct} afterMonths={contract.lateFeeAfterMonths} />
                 </div>
               )}
               {canEdit && <RegenerateReportsButton pipelineId={pipeline.id} />}

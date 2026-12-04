@@ -22,9 +22,19 @@ export type LineKind = "service" | "other";
  * the description is the second; goods HSNs (85xx — meters, hardware) and a
  * "pcs" unit are the signals for `other`.
  */
+/**
+ * A late fee or late-payment charge (2026-12-04): billed on an invoice for an
+ * earlier bill paid late, never a savings fee — read before the tax code,
+ * since it is usually billed under a services code too.
+ */
+export function isLateFeeLine(description: string): boolean {
+  return /\blate[\s-]*(payment\s*)?(fee|charge|fine)s?\b|\bpenalt(y|ies)\b|\binterest on (delayed|late|overdue)\b|\bdelayed payment\b/i.test(description);
+}
+
 export function classifyLine(input: { hsn: string; description: string; proposal?: LineKind | null; qty?: number | null }): LineKind {
   const hsn = input.hsn.replace(/\D/g, "");
   const desc = input.description.toLowerCase();
+  if (isLateFeeLine(desc)) return "other";
   // The HSN is the tax code the invoice was raised under, and it settles goods
   // versus services before any wording does: chapter 99 is services; 84
   // (machinery), 85 (electrical), 90 (meters and instruments) and 94 (lamps

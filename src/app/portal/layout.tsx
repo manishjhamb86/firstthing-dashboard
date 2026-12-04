@@ -9,6 +9,9 @@ import { resolvePortalViewer } from "@/lib/portal-viewer";
 import { resolveTheme } from "@/lib/resolve-theme";
 import { PortalShell, type PortalNavEntry } from "./portal-shell";
 import { portalNavEntries } from "./portal-nav-entries";
+import { loadSocietyDues } from "@/lib/dues-loader";
+import { DuesBanner } from "./dues-banner";
+import { HoldGate } from "./hold-gate";
 import { PushRegistration } from "./push-registration";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +44,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const viewer = await resolvePortalViewer();
   if (!viewer?.societyId) redirect(STALE_SESSION_EXIT);
 
-  const [theme, society, events, pumpRooms] = await Promise.all([
+  const [theme, society, events, pumpRooms, dues] = await Promise.all([
     resolveTheme(),
     db.society.findUnique({ where: { id: viewer.societyId }, select: { name: true } }),
     // The bell counts what this MEMBER has not seen — feed events newer than
@@ -49,6 +52,9 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     // is cache()d, so the notifications page shares this per-request.
     societyEvents(viewer.societyId),
     db.emsPumpMeter.count({ where: { societyId: viewer.societyId } }),
+    // The society's dues — warned on every page, and a hold closes all but
+    // bills, documents and the account (2026-12-04).
+    loadSocietyDues(viewer.societyId),
   ]);
   if (!society) redirect("/login");
 
@@ -73,7 +79,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
         entries={entries}
         bellCount={unseen}
       >
-        {children}
+        <DuesBanner dues={dues} now={new Date()} />
+        <HoldGate onHold={dues.holdSince !== null}>{children}</HoldGate>
       </PortalShell>
     </>
   );

@@ -390,6 +390,14 @@ model Society {
   markedDefaulterAt             DateTime?     @map("marked_defaulter_at")
   markedDefaulterById           String?       @map("marked_defaulter_by_id")
   markedDefaulterReason         String?       @map("marked_defaulter_reason")
+  /// Dues hold (2026-12-04): set by the dues sweep when a society has
+  /// DuesSetting.monthsBeforeHold bills in a row unpaid past due, cleared when
+  /// everything past due is paid. While set, its portal opens only bills,
+  /// documents and the account page, and field services stop.
+  duesHoldSince                 DateTime?     @map("dues_hold_since")
+  /// The date the portal names for termination if still unpaid. Termination
+  /// itself is operations' act (the existing Reject/terminate).
+  duesTerminateOn               DateTime?     @map("dues_terminate_on")
   nextElectionDate              DateTime?     @map("next_election_date") // CON-28a — a prompt, never enforced
   /// KYC facts a deal can move forward on without the document in hand
   /// (user's call 2026-09-15): the GSTIN, and the tariff a recent bill would
@@ -442,6 +450,7 @@ model Society {
 
   customerVisits       CustomerVisit[]
   testimonials         Testimonial[]
+  lateFeeCharges       LateFeeCharge[]
   homepageSocietyStats HomepageSocietyStat[]
 
   @@map("societies")
@@ -1359,10 +1368,10 @@ model Circuit {
   // override too, so a stored benchmark is always either measured or chosen.
   // An override never moves a circuit into CON-20's band — that is judged on
   // what the demos measured.
-  benchmarkOverridePct    Float?       @map("benchmark_override_pct")
-  benchmarkOverrideReason String?      @map("benchmark_override_reason")
-  benchmarkOverrideById   String?      @map("benchmark_override_by_id")
-  benchmarkOverrideAt     DateTime?    @map("benchmark_override_at")
+  benchmarkOverridePct    Float?    @map("benchmark_override_pct")
+  benchmarkOverrideReason String?   @map("benchmark_override_reason")
+  benchmarkOverrideById   String?   @map("benchmark_override_by_id")
+  benchmarkOverrideAt     DateTime? @map("benchmark_override_at")
 
   /// Which number this circuit's savings are calculated against — see
   /// SavingsAgainst. Changing it is a billing-affecting act, so it carries who,
@@ -1372,12 +1381,12 @@ model Circuit {
   savingsAgainstReason String?        @map("savings_against_reason")
   savingsAgainstById   String?        @map("savings_against_by_id")
   savingsAgainstAt     DateTime?      @map("savings_against_at")
-  state                   CircuitState @default(surveyed)
-  createdAt               DateTime     @default(now()) @map("created_at")
+  state                CircuitState   @default(surveyed)
+  createdAt            DateTime       @default(now()) @map("created_at")
   // Who selected this candidate. Null for every circuit predating the column,
   // which `decideVoidCircuit` reads as "creator unknown" and falls through to
   // ops-only — the safe direction.
-  createdById             String?      @map("created_by_id")
+  createdById          String?        @map("created_by_id")
 
   // Soft delete. A circuit is the grain CON-11 bills on, so it is never hard
   // deleted: the row survives, struck out, and stops being counted anywhere.
@@ -2274,6 +2283,18 @@ model Contract {
   terminatedById    String?   @map("terminated_by_id")
   terminationReason String?   @map("termination_reason")
 
+  /// Late fee (2026-12-04, the user's rule): a % of the amount still unpaid
+  /// past its due date, charged once each time a bill's due date passes
+  /// unpaid and billed on the next invoice. Null = this agreement charges no
+  /// late fee. Set from the agreement by operations, with a reason.
+  lateFeePct         Float?    @map("late_fee_pct")
+  /// How many bills in a row must be unpaid past due before late fees start:
+  /// 1 = from the first late bill. Varies by agreement.
+  lateFeeAfterMonths Int       @default(1) @map("late_fee_after_months")
+  /// When the rate was recorded: a late fee applies only to bills falling due
+  /// after it, never retroactively to bills that fell due before.
+  lateFeeSetAt       DateTime? @map("late_fee_set_at")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   pipeline    Pipeline              @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
@@ -2711,9 +2732,9 @@ model CompletionCertificate {
   completedById  String?   @map("completed_by_id")
   /// A photo of the completion certificate signed by the society's authorised
   /// signatory, asked for once the installation is finished (2026-11-30).
-  signedCopyKey      String?   @map("signed_copy_key")
-  signedCopyAt       DateTime? @map("signed_copy_at")
-  signedCopyById     String?   @map("signed_copy_by_id")
+  signedCopyKey  String?   @map("signed_copy_key")
+  signedCopyAt   DateTime? @map("signed_copy_at")
+  signedCopyById String?   @map("signed_copy_by_id")
 
   recordedById String   @map("recorded_by_id")
   recordedAt   DateTime @default(now()) @map("recorded_at")
@@ -3262,16 +3283,16 @@ model CircuitFeeLine {
   representedLightCount   Int   @map("represented_light_count")
   extrapolatedConsumption Float @map("extrapolated_consumption")
 
-  baselineKwhPerDay   Float @map("baseline_kwh_per_day")
+  baselineKwhPerDay   Float          @map("baseline_kwh_per_day")
   /// What `baselineKwhPerDay` is: the demo's measured baseline or the lights'
   /// theoretical draw. Stored so a billed line says which, months later (INV-02).
   savingsAgainst      SavingsAgainst @default(benchmark) @map("savings_against")
-  benchmarkSavingsPct Float @map("benchmark_savings_pct")
+  benchmarkSavingsPct Float          @map("benchmark_savings_pct")
   // On an `agreed` line (CON-47) this holds the % the saving was computed
   // at — the benchmark — so one column answers "what % does this line rest
   // on" whichever the basis; `basis` says which it was.
-  measuredSavingsPct  Float @map("measured_savings_pct")
-  deviationPct        Float @map("deviation_pct")
+  measuredSavingsPct  Float          @map("measured_savings_pct")
+  deviationPct        Float          @map("deviation_pct")
 
   // FEAT-110. Existing rows are `measured`, which is what they are.
   basis             SavingsBasis @default(measured)
@@ -3443,12 +3464,16 @@ model BillingInvoice {
   paymentStatusConfirmedBy AdminUser?         @relation("InvoicePaymentConfirmedBy", fields: [paymentStatusConfirmedById], references: [id])
   voidedBy                 AdminUser?         @relation("InvoiceVoidedBy", fields: [voidedById], references: [id])
 
-  payments     Payment[]
+  payments         Payment[]
   /// Carried-balance entries on other invoices that point back here.
-  carriedPayments Payment[] @relation("PaymentAdjustsInvoice")
-  extensions   InvoiceExtension[]
-  lines        BillingInvoiceLine[]
-  countChanges RepresentedCountChange[]
+  carriedPayments  Payment[]                @relation("PaymentAdjustsInvoice")
+  extensions       InvoiceExtension[]
+  lines            BillingInvoiceLine[]
+  countChanges     RepresentedCountChange[]
+  /// The late fee this invoice's missed due date triggered, and the late fees
+  /// billed on it (2026-12-04).
+  lateFeeTriggered LateFeeCharge?           @relation("LateFeeTriggeredBy")
+  lateFeesBilled   LateFeeCharge[]          @relation("LateFeeBilledOn")
 
   @@index([status, suspendDueAt])
   @@index([monthlyCalculationId])
@@ -6168,26 +6193,26 @@ model InstallationPhase {
 /// unrecorded. Attachments are stored as sent, under the private Emails/
 /// prefix, so a resend carries the exact same files.
 model EmailLog {
-  id            String    @id @default(cuid())
+  id           String   @id @default(cuid())
   /// monthly_close | monthly_close_test | invoice_ready | settings_test | resend
-  kind          String
-  societyId     String?   @map("society_id")
-  period        String?
-  fromAddress   String    @map("from_address")
-  toAddresses   String[]  @map("to_addresses")
-  bccAddresses  String[]  @default([]) @map("bcc_addresses")
-  subject       String
-  textBody      String    @map("text_body")
-  htmlBody      String    @map("html_body")
+  kind         String
+  societyId    String?  @map("society_id")
+  period       String?
+  fromAddress  String   @map("from_address")
+  toAddresses  String[] @map("to_addresses")
+  bccAddresses String[] @default([]) @map("bcc_addresses")
+  subject      String
+  textBody     String   @map("text_body")
+  htmlBody     String   @map("html_body")
   /// [{ fileName, contentType, size, key }]
-  attachments   Json      @default("[]")
+  attachments  Json     @default("[]")
   /// sent | failed
-  status        String
-  error         String?
-  messageId     String?   @map("message_id")
-  sentAt        DateTime  @default(now()) @map("sent_at")
-  sentById      String?   @map("sent_by_id")
-  resentFromId  String?   @map("resent_from_id")
+  status       String
+  error        String?
+  messageId    String?  @map("message_id")
+  sentAt       DateTime @default(now()) @map("sent_at")
+  sentById     String?  @map("sent_by_id")
+  resentFromId String?  @map("resent_from_id")
 
   society    Society?   @relation(fields: [societyId], references: [id], onDelete: SetNull)
   sentBy     AdminUser? @relation("EmailLogSentBy", fields: [sentById], references: [id])
@@ -6197,4 +6222,52 @@ model EmailLog {
   @@index([societyId, sentAt])
   @@index([sentAt])
   @@map("email_logs")
+}
+
+/// One late fee (2026-12-04, the user's rule): charged once when a bill's due
+/// date passes unpaid, at the contract's rate on everything then unpaid past
+/// due — earlier late fees included, since they sit on invoices too. Billed on
+/// the society's next invoice: the app works it out, the Zoho invoice carries
+/// the line, and intake marks it billed. Fixed when charged; a mistake is
+/// voided with a reason, never edited.
+model LateFeeCharge {
+  id                String    @id @default(cuid())
+  societyId         String    @map("society_id")
+  /// The bill whose missed due date charged it — one late fee per bill.
+  triggerInvoiceId  String    @unique @map("trigger_invoice_id")
+  ratePct           Float     @map("rate_pct")
+  /// What was unpaid past due when it was charged.
+  basisAmount       Float     @map("basis_amount")
+  amount            Float
+  /// The due date that passed.
+  dueDate           DateTime  @map("due_date")
+  chargedAt         DateTime  @default(now()) @map("charged_at")
+  billedOnInvoiceId String?   @map("billed_on_invoice_id")
+  billedAt          DateTime? @map("billed_at")
+  voidedAt          DateTime? @map("voided_at")
+  voidedById        String?   @map("voided_by_id")
+  voidReason        String?   @map("void_reason")
+
+  society         Society         @relation(fields: [societyId], references: [id], onDelete: Cascade)
+  triggerInvoice  BillingInvoice  @relation("LateFeeTriggeredBy", fields: [triggerInvoiceId], references: [id], onDelete: Cascade)
+  billedOnInvoice BillingInvoice? @relation("LateFeeBilledOn", fields: [billedOnInvoiceId], references: [id], onDelete: SetNull)
+
+  @@index([societyId])
+  @@map("late_fee_charges")
+}
+
+/// How long unpaid bills may run before a hold, and a hold before
+/// termination (2026-12-04, configurable by the user's rule). One row.
+model DuesSetting {
+  id               String   @id @default("singleton")
+  monthsBeforeHold Int      @default(3) @map("months_before_hold")
+  /// Only bills falling due on or after this day count towards late fees and
+  /// a hold — so switching the rules on never charges or holds anyone for
+  /// bills that fell due before they existed.
+  startsOn         DateTime @default(now()) @map("starts_on")
+  daysToTerminate  Int      @default(30) @map("days_to_terminate")
+  updatedById      String?  @map("updated_by_id")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("dues_setting")
 }

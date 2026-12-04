@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { loadSocietyDues } from "@/lib/dues-loader";
 import { notFound, redirect } from "next/navigation";
 import { FileText, Mail, Receipt } from "lucide-react";
 import { PageHeader, StatusChip } from "@/components/ui";
@@ -33,7 +34,7 @@ export default async function CloseSocietyPage({
   const q = `?period=${period}`;
   const base = `/admin/billing/close/${societyId}`;
 
-  const [reports, emails] = await Promise.all([
+  const [reports, emails, dues] = await Promise.all([
     db.publishedSavingsReport.findMany({
       where: { societyId, period },
       orderBy: { publishedAt: "desc" },
@@ -44,6 +45,7 @@ export default async function CloseSocietyPage({
       orderBy: { sentAt: "desc" },
       select: { id: true, sentAt: true, recipients: true, attachments: true, sentBy: { select: { name: true, email: true } } },
     }),
+    loadSocietyDues(societyId),
   ]);
   const record = [
     ...reports.map((r) => ({ at: r.publishedAt, what: `Savings report v${r.version} (${r.circuit.name}) published by ${r.publishedBy.name ?? r.publishedBy.email}${r.voidedAt ? " — later withdrawn" : ""}.` })),
@@ -94,6 +96,24 @@ export default async function CloseSocietyPage({
                 ? "The invoice has been fetched from Zoho and is waiting to be checked."
                 : "The Zoho invoice for this month has not been fetched yet."}
           </p>
+          {(() => {
+            const toBill = dues.charges.filter((c) => !c.voided && !c.billedOn);
+            if (toBill.length === 0) return null;
+            const sum = toBill.reduce((n, c) => n + c.amount, 0);
+            return (
+              <div className="rounded-[var(--r-sm)] border p-3 text-[13px]" style={{ borderColor: "var(--warn-line)", background: "var(--warn-bg)", color: "var(--warn-fg)" }}>
+                <p className="font-bold">Add a late fee of {inr(sum)} to this invoice in Zoho</p>
+                <ul className="mt-1">
+                  {toBill.map((c) => (
+                    <li key={c.id}>
+                      {c.triggerNumber} unpaid after {formatDate(c.dueDate)}: {c.ratePct}% of {inr(c.basisAmount)} = {inr(c.amount)}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 opacity-90">Name the line &ldquo;Late fee&rdquo; — intake marks it billed when the invoice comes back.</p>
+              </div>
+            );
+          })()}
           <Link href={`${base}/bill${q}`} className={row.stage === "bill" ? "btn-primary mt-auto" : "btn-secondary mt-auto"} style={{ textAlign: "center" }}>
             {row.bill === "released" ? "View released bill" : row.bill === "not_fetched" ? "Fetch the bill" : "Process bill"}
           </Link>

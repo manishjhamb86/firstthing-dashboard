@@ -33,6 +33,7 @@ export function settingsSections(f: SettingsFlags): SettingsSection[] {
       title: "Business",
       links: [
         f.billing && { label: "Monthly email template", href: "/admin/settings/monthly-email", description: "The email sent with each month's report and bill." },
+        f.pipeline && { label: "Late payment & hold", href: "/admin/settings/dues", description: "Unpaid bills before a hold, and days from hold to termination." },
         (f.field || f.pipeline) && { label: "Offices, suppliers & items", href: "/admin/inventory/setup", description: "Where stock is kept, who it comes from, and what is tracked." },
       ].filter(Boolean) as SettingsLink[],
     },

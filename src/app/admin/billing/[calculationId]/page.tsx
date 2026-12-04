@@ -8,7 +8,7 @@ import { Card, CardTitle, PageHeader, PageRibbon, Stat, StatRow, StatusChip } fr
 import { CALCULATION_STATUS, SERVICE_LINE_LABEL } from "@/lib/status-maps";
 import { canRelease, isOps, requireBillingReader } from "../access";
 import { refuseRelease } from "@/lib/invoice-reconciliation";
-import { arrearsStateOf } from "@/lib/arrears";
+import { loadSocietyDues } from "@/lib/dues-loader";
 import { monitoringStart } from "@/lib/monitoring";
 import { InvoicePanel } from "./invoice-panel";
 import { ZohoChangedReprocess } from "./zoho-changed-reprocess";
@@ -105,21 +105,19 @@ export default async function CalculationPage({
   });
   const voidedInvoices = calc.invoices.filter((i) => i.voidedAt);
 
-  // CON-13's clock, read the same way the arrears_sweep job reads it — this
-  // screen never recomputes the rule differently, only displays what the
-  // job already decided (and what it will decide on its next pass).
-  const arrears =
-    liveInvoice && liveInvoice.releasedAt
-      ? arrearsStateOf({
-          releasedAt: liveInvoice.releasedAt,
-          dueDate: liveInvoice.dueDate,
-          amountPaid: settledTotal(liveInvoice.payments),
-          invoiceAmount: liveInvoice.amount,
-          extensionDaysGranted: liveInvoice.extensions.reduce((n, e) => n + e.days, 0),
-          alreadySuspendedAt: liveInvoice.suspendedAt,
-          now: new Date(),
-        })
-      : null;
+  // The society's dues (2026-12-04): late fees and the hold, as the sweep reads them.
+  const dues = liveInvoice && liveInvoice.releasedAt ? await loadSocietyDues(calc.societyId) : null;
+  const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const arrears = dues
+    ? {
+        hold: dues.holdSince !== null,
+        lines: [
+          dues.pastDueAmount > 1 ? `${inr(dues.pastDueAmount)} overdue for this society, ${dues.daysLate} day${dues.daysLate === 1 ? "" : "s"} late · ${dues.consecutiveUnpaid} of ${dues.settings.monthsBeforeHold} bills in a row before a hold.` : "",
+          dues.unbilledLateFees > 0 ? `Late fee ${inr(dues.unbilledLateFees)} to add to the next invoice.` : "",
+          dues.holdSince ? `On hold since ${formatDate(dues.holdSince)} — services terminate ${formatDate(dues.terminateOn)} if unpaid; the portal is limited to bills and documents.` : "",
+        ].filter(Boolean),
+      }
+    : null;
 
   // The per-part terms a multi-deal month billed under, from the frozen
   // snapshot (GATE-01) — the single pointer above is null in that case.
@@ -386,15 +384,7 @@ export default async function CalculationPage({
                 }
               : null
           }
-          arrears={
-            arrears
-              ? {
-                  phase: arrears.phase,
-                  daysUntilSuspension: arrears.daysUntilSuspension,
-                  suspendDueAt: arrears.suspendDueAt?.toISOString() ?? null,
-                }
-              : null
-          }
+          arrears={arrears}
         />
       )}
 

@@ -1,16 +1,14 @@
 import "./load-env";
 import { clampTankInterval } from "../src/lib/tank-sample-interval";
-import { suspensionApplies } from "../src/lib/deal-close";
 import { db } from "../src/lib/db";
 import { logger } from "../src/lib/logger";
 import { resolveTuyaAccounts, syncTankDevices } from "../src/lib/tuya";
 import { pollMeters } from "../src/lib/meter-poll";
-import { arrearsStateOf, shouldFireSuspension } from "../src/lib/arrears";
+import { sweepAllDues } from "../src/lib/dues-loader";
 import { runIntakeExtraction } from "../src/lib/invoice-intake-extract";
 import { runCalendarSweep } from "../src/lib/calendar-sync";
 import { runZohoSync } from "../src/lib/zoho-invoice-sync";
 import { runHelpTriageSweep } from "../src/lib/help-triage";
-import { settledTotal } from "../src/lib/payment";
 import { syncDemoMonitoringAlerts } from "../src/lib/demo-monitoring-alerts";
 import { closeTankAlert, evaluateTankConditions, openTankAlert } from "../src/lib/tank-alerts";
 import { sweepPumpRoomEmails } from "../src/lib/pump-room-ingest";
@@ -355,117 +353,17 @@ async function runMeterPoll() {
 }
 
 /**
- * CON-13's suspension progression, wired to a job for the first time
- * (2026-09-12) — until now `recordPayment` was the only thing that ever
- * touched `BillingInvoice.status`, and it only ever set `paid`. A real
- * defaulting society never moved through overdue → warning → suspended.
- *
- * Every released, unpaid, un-voided invoice is re-evaluated on each pass
- * through the same two pure functions the schema's own comments have named
- * since MS-08 (`arrearsStateOf`, `shouldFireSuspension`) — nothing here
- * decides the clock itself, this only applies what they already compute.
- * `overdueTrackingAt`/`warningStartedAt`/`suspendDueAt` are written for
- * visibility (so ops can see the computed dates without recomputing them),
- * and `status` only ever advances forward through
- * released → overdue → warning → suspended — recordPayment's own `paid`
- * transition is left alone; this sweep never overwrites it, and never
- * un-suspends on its own (paid wins, but only recordPayment says paid).
+ * The dues rules (2026-12-04, replacing CON-13's 17-day suspension clock):
+ * late fees charged as bills' due dates pass unpaid, a hold after the set
+ * number of bills in a row unpaid, released once everything past due is
+ * paid. The rules are the pure src/lib/dues.ts; this only applies them.
  */
 async function runArrearsSweep() {
   try {
-    const now = new Date();
-    const invoices = await db.billingInvoice.findMany({
-      where: { voidedAt: null, releasedAt: { not: null }, status: { not: "paid" } },
-      include: {
-        payments: { select: { amount: true, tdsAmount: true } },
-        extensions: { select: { days: true } },
-        calculation: { select: { society: { select: { status: true } } } },
-      },
-    });
-
-    let transitions = 0;
-    let suspensions = 0;
-
-    for (const inv of invoices) {
-      const amountPaid = settledTotal(inv.payments);
-      const extensionDaysGranted = inv.extensions.reduce((n, e) => n + e.days, 0);
-
-      const state = arrearsStateOf({
-        releasedAt: inv.releasedAt,
-        dueDate: inv.dueDate,
-        amountPaid,
-        invoiceAmount: inv.amount,
-        extensionDaysGranted,
-        alreadySuspendedAt: inv.suspendedAt,
-        now,
-      });
-
-      // "paid" is recordPayment's own transition, decided the moment a
-      // payment completes it — the sweep never fires that transition itself,
-      // and "not_released" cannot occur here (the query already requires
-      // releasedAt).
-      if (state.phase === "paid") continue;
-
-      const verdict = shouldFireSuspension({
-        state,
-        amountPaid,
-        invoiceAmount: inv.amount,
-        paymentStatusConfirmedAt: inv.paymentStatusConfirmedAt,
-        alreadySuspendedAt: inv.suspendedAt,
-        now,
-      });
-
-      const data: {
-        overdueTrackingAt?: Date;
-        warningStartedAt?: Date;
-        suspendDueAt?: Date;
-        status?: "overdue" | "warning" | "suspended";
-        suspendedAt?: Date;
-      } = {};
-
-      if (state.overdueTrackingFrom && inv.overdueTrackingAt?.getTime() !== state.overdueTrackingFrom.getTime()) {
-        data.overdueTrackingAt = state.overdueTrackingFrom;
-      }
-      if (state.warningFrom && inv.warningStartedAt?.getTime() !== state.warningFrom.getTime()) {
-        data.warningStartedAt = state.warningFrom;
-      }
-      if (state.suspendDueAt && inv.suspendDueAt?.getTime() !== state.suspendDueAt.getTime()) {
-        data.suspendDueAt = state.suspendDueAt;
-      }
-
-      // A terminated society is still followed up for what it owes, but there
-      // is no service left to suspend (deal-close.ts, the user's call 2026-09-25).
-      const canSuspend = suspensionApplies(inv.calculation.society.status);
-      if (verdict.fire && canSuspend) {
-        data.status = "suspended";
-        data.suspendedAt = now;
-        suspensions++;
-      } else if (
-        (state.phase === "overdue" || state.phase === "warning") &&
-        inv.status !== state.phase
-      ) {
-        data.status = state.phase;
-      }
-
-      if (Object.keys(data).length > 0) {
-        await db.billingInvoice.update({ where: { id: inv.id }, data });
-        transitions++;
-        logger.info("job.arrears_sweep_transition", {
-          invoiceId: inv.id,
-          calculationId: inv.monthlyCalculationId,
-          phase: state.phase,
-          suspended: verdict.fire,
-          suspensionRefusalReason: verdict.fire ? null : verdict.reason,
-        });
-      }
-    }
-
-    if (transitions > 0 || invoices.length > 0) {
-      logger.info("job.arrears_sweep_done", { invoicesChecked: invoices.length, transitions, suspensions });
-    }
+    await sweepAllDues();
   } finally {
-    // Reschedule even after a failed pass — a bug in one invoice's data must
-    // not silently stop CON-13's clock for every other society.
+    // Reschedule even after a failed pass — one society's bad data must not
+    // stop the rules for every other society.
     await scheduleArrearsSweep(new Date(Date.now() + ARREARS_SWEEP_INTERVAL_MS));
   }
 }

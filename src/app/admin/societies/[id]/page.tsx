@@ -37,6 +37,7 @@ import { SOCIETY_DOC_TYPES, societyDocuments } from "@/lib/society-documents";
 import { SharedDocuments, type SharedDocItem } from "./shared-documents";
 import type { SocietyDocRow } from "@/lib/society-documents";
 import { SocietyTabs } from "./society-tabs";
+import { loadSocietyDues } from "@/lib/dues-loader";
 
 const ALL_SERVICE_LINES = ["lighting", "pumps", "solar", "wastewater"];
 
@@ -194,6 +195,8 @@ export default async function SocietyDetailPage({ params }: { params: Promise<{ 
 
   const sharedDocs = await societyDocuments(society.id);
   const docCount = sharedDocs.rows.length + (sharedDocs.agreement ? 1 : 0);
+  // The society's dues (2026-12-04): late, on hold, or due for termination.
+  const dues = await loadSocietyDues(society.id);
   const kycWanted = kycDocumentsWanted(bestKycAcross(society.pipelines.flatMap((p) => p.kycRequirements), ""), {
     gstNumber: society.gstNumber,
     electricityUnitRate: society.electricityUnitRate,
@@ -256,6 +259,32 @@ export default async function SocietyDetailPage({ params }: { params: Promise<{ 
           </div>
         </div>
       )}
+
+      {(() => {
+        if (dues.phase !== "overdue" && dues.phase !== "on_hold" && dues.phase !== "termination_due") return null;
+        const hold = dues.phase !== "overdue";
+        const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return (
+          <div
+            className="mb-5 rounded-[var(--r-md)] border p-4 text-[13.5px]"
+            style={hold ? { background: "var(--bad-bg)", borderColor: "var(--bad-line)", color: "var(--bad-fg)" } : { background: "var(--warn-bg)", borderColor: "var(--warn-line)", color: "var(--warn-fg)" }}
+          >
+            <p className="font-bold">
+              {dues.phase === "termination_due"
+                ? `On hold — termination date ${formatDate(dues.terminateOn)} has passed unpaid`
+                : hold
+                  ? `On hold since ${formatDate(dues.holdSince)} — terminates ${formatDate(dues.terminateOn)} if unpaid`
+                  : `Payment delayed by ${dues.daysLate} day${dues.daysLate === 1 ? "" : "s"}`}
+            </p>
+            <p className="mt-0.5">
+              {inr(dues.pastDueAmount)} overdue · {dues.consecutiveUnpaid} bill{dues.consecutiveUnpaid === 1 ? "" : "s"} in a row unpaid
+              {dues.unbilledLateFees > 0 ? ` · late fee ${inr(dues.unbilledLateFees)} to add to the next invoice` : ""}
+              {hold ? " · its portal is limited to bills and documents, and field services are paused." : ""}
+            </p>
+            {dues.phase === "termination_due" && isOps && <p className="mt-0.5">Terminate it with Reject / terminate above, or record the payment.</p>}
+          </div>
+        );
+      })()}
 
       {society.closedAt && (
         <div

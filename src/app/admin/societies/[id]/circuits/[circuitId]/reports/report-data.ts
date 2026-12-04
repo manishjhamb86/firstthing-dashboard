@@ -4,6 +4,7 @@
 // property the agreement print route (FEAT-029) was built on.
 
 import { db } from "@/lib/db";
+import { termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
 import { baselineLightCount } from "@/lib/circuit-demos";
 import { demoLightsInstalled, fullInstallSavingsEstimate, totalLights } from "@/lib/light-population";
 import { currentDemoOf } from "@/lib/circuit-figures";
@@ -374,6 +375,24 @@ export function monthlyEstimate(
   };
 }
 
+/**
+ * The pre-installation consumption the signed agreement priced for this
+ * circuit, and for how many lights (2026-12-04, user-asked): the accepted
+ * offer's own circuit terms. An older offer without the figure is worked from
+ * the demo baseline it carried, scaled to the lights it priced.
+ */
+async function agreementConsumptionFor(circuitId: string): Promise<{ kwhPerDay: number; lights: number; basis: string | null } | null> {
+  const circuit = await db.circuit.findUnique({ where: { id: circuitId }, select: { siteSurvey: { select: { pipelineId: true } } } });
+  const pipelineId = circuit?.siteSurvey?.pipelineId;
+  if (!pipelineId) return null;
+  const offer = await db.offer.findFirst({ where: { pipelineId, status: "accepted" }, orderBy: { version: "desc" }, select: { circuitTerms: true } });
+  const term = ((offer?.circuitTerms as OfferCircuitTerm[] | null) ?? []).find((t) => t.circuitId === circuitId);
+  if (!term) return null;
+  const lights = termPricedLights(term);
+  const kwh = term.preInstallKwhPerDay ?? (term.meteredLightCount > 0 ? (term.preInstallBaseline / term.meteredLightCount) * lights : null);
+  return kwh === null ? null : { kwhPerDay: kwh, lights, basis: term.preInstallBasis ?? null };
+}
+
 /** The released fee line's own figures for one circuit-month, for the trace's cross-checks. */
 async function releasedLineFor(circuitId: string, period: string) {
   return db.circuitFeeLine.findFirst({
@@ -407,9 +426,19 @@ export async function buildMonthlyTrace(
   const { estimate, inputs } = monthlyEstimate(report, month);
   const [released, terms] = await Promise.all([releasedLineFor(c.id, month), agreementTerms(c.id, month)]);
   const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0));
+  // The lights the benchmark was measured on: the demos it adds up, else the
+  // circuit's metered lights (a demo filed from its paper report).
+  const demoLights =
+    baselineLightCount(c.demos.map((d) => ({ sequence: d.sequence, meteredLightCount: d.meteredLightCount, combine: d.combine, rejected: d.rejected }))) ??
+    report.demo?.meteredLightCount ??
+    (c.meteredLightCount > 0 ? c.meteredLightCount : null);
+  const inventoryLights = report.inventory.reduce((n, l) => n + l.count, 0);
   return buildSavingsTrace({
     period: month,
     basis: c.savingsAgainst,
+    benchmarkLights: demoLights,
+    theoreticalLights: inventoryLights > 0 ? inventoryLights : demoLights,
+    agreement: await agreementConsumptionFor(c.id),
     benchmarkKwh: c.preInstallBaseline,
     theoreticalKwh: c.theoreticalBaseline,
     demos: c.demos

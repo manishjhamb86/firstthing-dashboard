@@ -99,6 +99,18 @@ describe("buildSavingsTrace", () => {
     expect(m.formula).toContain("1,180 lights");
     expect(m.rows.find((r) => r.key)?.value).toContain("₹74,000.00");
   });
+  it("states each figure's lights and per-light value, and checks the one in use against the agreement", () => {
+    const t = buildSavingsTrace(input({ benchmarkKwh: 18.72, theoreticalKwh: 19.2, benchmarkLights: 40, theoreticalLights: 40, agreement: { kwhPerDay: 936, lights: 2000, basis: "demo" } }));
+    const rows = step(t, "basis").rows;
+    expect(rows[0].note).toContain("40 lights · 0.4680 kWh/day per light");
+    expect(rows[2].label).toBe("As per agreement consumption");
+    expect(rows[2].note).toContain("2,000 lights · 0.4680 kWh/day per light");
+    expect(t.checks.find((c) => c.label.startsWith("Consumption per light"))?.ok).toBe(true);
+    const off = buildSavingsTrace(input({ benchmarkKwh: 18.71, benchmarkLights: 40, agreement: { kwhPerDay: 960, lights: 2000, basis: "theoretical" } }));
+    const c = off.checks.find((x) => x.label.startsWith("Consumption per light"));
+    expect(c?.ok).toBe(false);
+    expect(c?.detail).toContain("0.4800");
+  });
   it("takes the fixtures kept at the demo off the before figure and the light count", () => {
     const t = buildSavingsTrace(
       input({

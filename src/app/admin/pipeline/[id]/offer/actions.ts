@@ -520,7 +520,7 @@ export async function correctAcceptedOfferTerms(
   pipelineId: string,
   offerId: string,
   input: {
-    circuits: { circuitId: string; agreedLightCount: number; agreedSavingsPct: number }[];
+    circuits: { circuitId: string; agreedLightCount: number; agreedSavingsPct: number; preInstallKwhPerMonth?: number | null }[];
     unitElectricityRate: number;
     pricingModel: "revenue_share" | "lump_sum";
     firsthingSharePct: number | null;
@@ -558,6 +558,7 @@ export async function correctAcceptedOfferTerms(
   for (const c of input.circuits) {
     if (!Number.isInteger(c.agreedLightCount) || c.agreedLightCount <= 0) return { error: "Lights as per agreement must be a whole number." };
     if (!(c.agreedSavingsPct > 0 && c.agreedSavingsPct < 100)) return { error: "An agreed saving is a percentage between 0 and 100." };
+    if (c.preInstallKwhPerMonth != null && !(c.preInstallKwhPerMonth > 0)) return { error: "Pre-installation consumption as per agreement must be above zero kWh a month." };
   }
   const newTerms: OfferCircuitTerm[] = oldTerms.map((t) => {
     const c = byId.get(t.circuitId);
@@ -569,9 +570,17 @@ export async function correctAcceptedOfferTerms(
     // An older offer stored only the demo's baseline: the agreed lights' consumption
     // is that baseline extrapolated from the metered lights (CON-11).
     const oldPre = t.preInstallKwhPerDay ?? (t.meteredLightCount > 0 ? ((t.preInstallBaseline ?? 0) / t.meteredLightCount) * oldLights : 0);
-    const pre = oldPre * (oldLights > 0 ? newLights / oldLights : 1);
+    // The signed agreement's own figure, when typed (2026-12-04, the user's
+    // rule: "it should come from the signed agreement and be in the accepted
+    // offer") — its kWh a month over a 30-day month, recorded as the
+    // agreement's. Otherwise the old figure follows the light count.
+    const stated = c.preInstallKwhPerMonth != null && c.preInstallKwhPerMonth > 0 ? c.preInstallKwhPerMonth / 30 : null;
+    const pre = stated ?? oldPre * (oldLights > 0 ? newLights / oldLights : 1);
+    const { reconciledFromDemo, ...rest } = scaled;
     return {
-      ...scaled,
+      ...(stated !== null ? rest : scaled),
+      ...(stated !== null ? { preInstallBasis: "agreement" as const } : {}),
+      ...(stated === null && reconciledFromDemo !== undefined ? { reconciledFromDemo } : {}),
       benchmarkSavingsPct: c.agreedSavingsPct,
       preInstallKwhPerDay: pre,
       projectedSavedKwhPerDay: (pre * c.agreedSavingsPct) / 100,

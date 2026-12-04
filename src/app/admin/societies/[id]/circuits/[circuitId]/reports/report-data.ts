@@ -390,7 +390,8 @@ async function agreementConsumptionFor(circuitId: string): Promise<{ kwhPerDay: 
   if (!term) return null;
   const lights = termPricedLights(term);
   const kwh = term.preInstallKwhPerDay ?? (term.meteredLightCount > 0 ? (term.preInstallBaseline / term.meteredLightCount) * lights : null);
-  return kwh === null ? null : { kwhPerDay: kwh, lights, basis: term.preInstallBasis ?? null };
+  const basis = term.reconciledFromDemo && term.preInstallBasis !== "agreement" ? "import" : (term.preInstallBasis ?? null);
+  return kwh === null ? null : { kwhPerDay: kwh, lights, basis };
 }
 
 /** The released fee line's own figures for one circuit-month, for the trace's cross-checks. */

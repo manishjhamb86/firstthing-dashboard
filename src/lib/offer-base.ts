@@ -135,9 +135,10 @@ export function worksheetInputsFromTerms(terms: OfferCircuitTerm[]) {
     agreedLightCount: t.representedLightCount,
     agreedBenchmarkSavingsPct: t.benchmarkSavingsPct,
     // Older offers carry no basis: their figure came from the demo.
-    preInstallBasis: t.preInstallBasis ?? "demo",
+    // The signed agreement's own figure is a typed figure to the worksheet.
+    preInstallBasis: t.preInstallBasis === "agreement" ? ("custom" as const) : (t.preInstallBasis ?? "demo"),
     wattagePerLight: t.wattagePerLight ?? null,
     hoursPerDay: t.hoursPerDay ?? null,
-    preInstallKwhPerDay: t.preInstallBasis === "custom" ? (t.preInstallKwhPerDay ?? null) : null,
+    preInstallKwhPerDay: t.preInstallBasis === "custom" || t.preInstallBasis === "agreement" ? (t.preInstallKwhPerDay ?? null) : null,
   }));
 }

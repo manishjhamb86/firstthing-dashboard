@@ -23,7 +23,8 @@ export function CorrectTermsForm({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState(circuits.map((c) => ({ ...c, lights: String(c.agreedLightCount), pct: String(c.agreedSavingsPct) })));
+  const monthKwh = (c: CircuitRow) => String(Math.round(c.preInstallKwhPerDay * 30 * 100) / 100);
+  const [rows, setRows] = useState(circuits.map((c) => ({ ...c, lights: String(c.agreedLightCount), pct: String(c.agreedSavingsPct), kwhMonth: monthKwh(c) })));
   const [rate, setRate] = useState(String(unitRate));
   const [model, setModel] = useState(pricingModel);
   const [share, setShare] = useState(firsthingSharePct === null ? "" : String(Number(firsthingSharePct.toFixed(4))));
@@ -37,7 +38,8 @@ export function CorrectTermsForm({
 
   const savedKwh = rows.reduce((n, r) => {
     const lights = Number(r.lights) || 0;
-    const pre = r.pricedLights > 0 ? (r.preInstallKwhPerDay * lights) / r.pricedLights : r.preInstallKwhPerDay;
+    const typed = r.kwhMonth !== monthKwh(r) && Number(r.kwhMonth) > 0;
+    const pre = typed ? Number(r.kwhMonth) / 30 : r.pricedLights > 0 ? (r.preInstallKwhPerDay * lights) / r.pricedLights : r.preInstallKwhPerDay;
     return n + (pre * (Number(r.pct) || 0)) / 100;
   }, 0) * 30;
   const savedValue = savedKwh * (Number(rate) || 0);
@@ -54,7 +56,14 @@ export function CorrectTermsForm({
             setError(undefined);
             start(async () => {
               const r = await correctAcceptedOfferTerms(pipelineId, offerId, {
-                circuits: rows.map((x) => ({ circuitId: x.circuitId, agreedLightCount: Number(x.lights), agreedSavingsPct: Number(x.pct) })),
+                circuits: rows.map((x) => ({
+                  circuitId: x.circuitId,
+                  agreedLightCount: Number(x.lights),
+                  agreedSavingsPct: Number(x.pct),
+                  // Sent only when typed from the agreement, so a saving-only
+                  // correction never relabels the old figure as the agreement's.
+                  preInstallKwhPerMonth: x.kwhMonth !== monthKwh(x) ? Number(x.kwhMonth) : null,
+                })),
                 unitElectricityRate: Number(rate),
                 pricingModel: model,
                 firsthingSharePct: model === "revenue_share" ? Number(share) : null,
@@ -73,13 +82,16 @@ export function CorrectTermsForm({
             For a record that doesn&apos;t match the signed agreement. The correction carries into the contract&apos;s terms and each circuit&apos;s agreed saving. Bills already released stay as they are.
           </p>
           {rows.map((r, i) => (
-            <div key={r.circuitId} className="grid gap-3 sm:grid-cols-3">
+            <div key={r.circuitId} className="grid gap-3 sm:grid-cols-4">
               <p className="self-end pb-2 text-sm font-semibold">{r.label}</p>
               <Field label="Lights as per agreement" htmlFor={`ct-l-${i}`}>
                 <input id={`ct-l-${i}`} className="field" type="number" min={1} value={r.lights} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, lights: e.target.value } : x)))} />
               </Field>
               <Field label="Agreed saving %" htmlFor={`ct-p-${i}`}>
                 <input id={`ct-p-${i}`} className="field" type="number" step="0.01" value={r.pct} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, pct: e.target.value } : x)))} />
+              </Field>
+              <Field label="Pre-installation consumption as per agreement (kWh/month)" htmlFor={`ct-k-${i}`} hint="As written in the signed agreement">
+                <input id={`ct-k-${i}`} className="field" type="number" step="0.01" min={0} value={r.kwhMonth} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, kwhMonth: e.target.value } : x)))} />
               </Field>
             </div>
           ))}

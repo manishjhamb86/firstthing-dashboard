@@ -21,8 +21,10 @@ export type OfferCircuitTerm = {
   demoBenchmarkSavingsPct?: number | null;
   /** kWh/day the agreed population burned before the retrofit (worksheet offers only). */
   preInstallKwhPerDay?: number;
-  /** Which figure that was — the demo's, the theoretical draw, or typed (2026-09-15). */
-  preInstallBasis?: "demo" | "theoretical" | "custom";
+  /** Which figure that was — the demo's, the theoretical draw, typed (2026-09-15), or the signed agreement's own (2026-12-04). */
+  preInstallBasis?: "demo" | "theoretical" | "custom" | "agreement";
+  /** Set by the import when the figure was worked out from the demo rather than read from the agreement. */
+  reconciledFromDemo?: boolean;
   wattagePerLight?: number | null;
   hoursPerDay?: number | null;
 };

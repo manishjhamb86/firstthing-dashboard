@@ -12,7 +12,13 @@ import { duesState, lateFrom, type DuesCharge, type DuesInvoice, type DuesSettin
 
 /** The rules' settings, written once on first read so the start date stays fixed. */
 export async function duesSettings(): Promise<DuesSettings> {
-  const row = await db.duesSetting.upsert({ where: { id: "singleton" }, create: {}, update: {} });
+  // Created once; two loads on one page may both find it missing, so the
+  // create skips a duplicate rather than failing on it.
+  let row = await db.duesSetting.findUnique({ where: { id: "singleton" } });
+  if (!row) {
+    await db.duesSetting.createMany({ data: [{ id: "singleton" }], skipDuplicates: true });
+    row = await db.duesSetting.findUniqueOrThrow({ where: { id: "singleton" } });
+  }
   return { monthsBeforeHold: row.monthsBeforeHold, daysToTerminate: row.daysToTerminate, startsOn: row.startsOn };
 }
 

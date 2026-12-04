@@ -154,7 +154,13 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigi
 const num = (n: number) => n.toLocaleString("en-IN");
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-const AGREEMENT_BASIS: Record<string, string> = { demo: "demo's measured figure", theoretical: "theoretical draw", custom: "figure typed at the offer" };
+const AGREEMENT_BASIS: Record<string, string> = {
+  agreement: "figure stated in the signed agreement",
+  demo: "demo's measured figure",
+  theoretical: "theoretical draw",
+  custom: "figure typed at the offer",
+  import: "demo's figure, worked out at import — not yet checked against the signed agreement",
+};
 
 /** "40 lights · 0.4678 kWh/day per light" — so figures for different light counts compare per light. */
 function lightsNote(kwh: number, lights: number | null | undefined): string {
@@ -193,7 +199,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         label: "As per agreement consumption",
         value: i.agreement ? `${f2(i.agreement.kwhPerDay)} kWh/day` : "—",
         note: i.agreement
-          ? `for ${lightsNote(i.agreement.kwhPerDay, i.agreement.lights)} — what the signed agreement priced${i.agreement.basis ? `, on the ${AGREEMENT_BASIS[i.agreement.basis] ?? i.agreement.basis}` : ""}`
+          ? `for ${lightsNote(i.agreement.kwhPerDay, i.agreement.lights)} — ${i.agreement.basis === "agreement" ? "as stated in the signed agreement" : `from the accepted offer, on the ${AGREEMENT_BASIS[i.agreement.basis ?? "demo"] ?? i.agreement.basis}`}`
           : "no accepted offer with this circuit's terms",
       },
     ],

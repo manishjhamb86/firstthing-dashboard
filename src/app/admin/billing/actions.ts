@@ -350,7 +350,9 @@ export async function runCalculation(input: {
         baselineUsed: baseline,
         savingsAgainst: circuit.savingsAgainst,
         baselineSource:
-          circuit.savingsAgainst === "theoretical"
+          circuit.savingsAgainst === "agreement"
+            ? "agreement_consumption"
+            : circuit.savingsAgainst === "theoretical"
             ? "theoretical_consumption"
             : rescaleEvents.length > 0
               ? "rescale_event_replay"

@@ -1,5 +1,6 @@
 "use server";
 
+import { syncAgreementKwhPerLight } from "@/lib/agreement-kwh";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -62,6 +63,7 @@ export async function respondToOffer(
     // flagged and usually followed by a counter (AC-3).
     if (outcome === "accepted") {
       await tx.pipeline.update({ where: { id: offer!.pipeline.id }, data: { stage: "offered" } });
+      await syncAgreementKwhPerLight(tx, offer!.pipeline.id);
       // The agreed light count becomes the record's count on acceptance
       // (offer-population.ts). The audit row is owned by the admin who issued
       // the offer — a society account cannot own one (INV-01).

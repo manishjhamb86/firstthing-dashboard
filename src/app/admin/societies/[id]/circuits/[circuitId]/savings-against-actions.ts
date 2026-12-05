@@ -11,8 +11,8 @@ export type SavingsAgainstResult = { error?: string };
 
 /**
  * Choose which stored figure this circuit's savings are measured against —
- * its benchmark consumption or its theoretical consumption (2026-12-02,
- * user-specified). A thin shell: the rule is `refuseSavingsAgainstChange`.
+ * its benchmark consumption, its theoretical consumption (2026-12-02,
+ * user-specified) or the consumption the signed agreement states (2026-12-05). A thin shell: the rule is `refuseSavingsAgainstChange`.
  *
  * Operations lead only (the same technical proxy rescale uses: both
  * manage_survey and manage_pipeline), because it moves a billable figure.
@@ -33,7 +33,7 @@ export async function setSavingsAgainst(
 
   const circuit = await db.circuit.findUnique({
     where: { id: circuitId },
-    select: { id: true, societyId: true, voidedAt: true, savingsAgainst: true, preInstallBaseline: true, theoreticalBaseline: true },
+    select: { id: true, societyId: true, voidedAt: true, savingsAgainst: true, preInstallBaseline: true, theoreticalBaseline: true, agreementKwhPerLight: true, siteSurvey: { select: { pipelineId: true } } },
   });
   if (!circuit || circuit.voidedAt) return { error: "Circuit not found." };
 
@@ -43,12 +43,13 @@ export async function setSavingsAgainst(
     reason: input.reason,
     hasCommissionedBaseline: circuit.preInstallBaseline !== null,
     theoreticalBaseline: circuit.theoreticalBaseline,
+    agreementKwhPerLight: circuit.agreementKwhPerLight,
   });
   if (refusal) {
     logger.warn("circuit.savings_against_refused", { actorId: admin.id, circuitId, reason: refusal, next: input.next });
     return { error: refusal };
   }
-  const next = input.next as "benchmark" | "theoretical";
+  const next = input.next as "benchmark" | "theoretical" | "agreement";
   const reason = input.reason.trim();
 
   await db.$transaction(async (tx) => {

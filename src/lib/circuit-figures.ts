@@ -118,6 +118,7 @@ export async function resyncCircuitFigures(tx: Tx, circuitId: string, actorId: s
       lightCountAtDemoLock: true,
       preInstallBaseline: true,
       theoreticalBaseline: true,
+      agreementKwhPerLight: true,
       wattage: true,
       workingHours: true,
       benchmarkSavingsPct: true,

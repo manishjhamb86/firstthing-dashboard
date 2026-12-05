@@ -10217,3 +10217,22 @@ Verified on dev against Gaur Saundaryam's real signed copy: read 2,000 lights, 2
 FirsThing 40% / society 60%, ₹6.67, ±5%, 36 months, 50 spare lights, late fee 1% after two consecutive
 months, and asked about the blank signing date; confirming wrote exactly those into the offer and contract
 and the change log, and cleared the reading. Dev restored afterwards.
+
+## Savings measured "as per agreement" (2026-12-05) — user-chosen
+
+Gaur Saundaryam's trace showed the circuit's theoretical consumption at 0.4749 kWh/day per light (42 × 20 W
++ 5 × 18 W surface lights, 24 h, ÷ 47) against the agreement's 0.48 (28,800 kWh/month ÷ 30 ÷ 2,000 — every
+light priced as a 20 W tube): 1.1% apart. Of three fixes offered (bill on the agreement's figure, correct the
+inventory, accept the gap) the user chose the first.
+
+`SavingsAgainst` gains `agreement`, beside benchmark and theoretical. `Circuit.agreementKwhPerLight`
+(migration `20261205120000_savings_against_agreement`, which also backfills it) caches the accepted offer
+term's consumption per light — its stated pre-installation consumption ÷ the lights it priced
+(`termKwhPerLight`, `src/lib/offer.ts`), else the demo's baseline per demo light. `syncAgreementKwhPerLight`
+(`src/lib/agreement-kwh.ts`) rewrites it inside every write that accepts an offer (back office, portal, the
+agreement import) or corrects an accepted offer's terms (so the AI agreement read's confirm too).
+`savingsBaselineAt` on the agreement basis = per-light × the lights counted that day, so a light-count change
+moves it by the same ratio as the other two figures. The switch keeps its rule (operations lead, reason,
+change log) and refuses `agreement` when the accepted offer states no figure. Every reader goes through the
+resolver; the circuit page shows the figure beside the other two, and the trace, report snapshot, live
+monitoring, deviations, meter card, savings-reports filter and portal wording name it.

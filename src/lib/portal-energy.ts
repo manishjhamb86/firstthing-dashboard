@@ -187,6 +187,7 @@ export const societyEnergy = cache(async (societyId: string): Promise<PortalEner
       preInstallBaseline: true,
       savingsAgainst: true,
       theoreticalBaseline: true,
+      agreementKwhPerLight: true,
       rescaleEvents: true,
       devices: { select: EXCLUSION_DEVICE_SELECT },
       // Every live demo: the first is the initial demo (its lights are the

@@ -1,5 +1,6 @@
 "use server";
 
+import { syncAgreementKwhPerLight } from "@/lib/agreement-kwh";
 import { revalidatePath } from "next/cache";
 import type { BenchmarkSource } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -302,6 +303,7 @@ export async function recordOfferOutcome(
     // not say (offer-population.ts).
     if (outcome === "accepted") {
       await applyOfferPopulation(tx, offer, session.user.id, currentPeriod(), "back_office");
+      await syncAgreementKwhPerLight(tx, pipelineId);
     }
   });
 
@@ -611,6 +613,7 @@ export async function correctAcceptedOfferTerms(
 
   await db.$transaction(async (tx) => {
     await tx.offer.update({ where: { id: offerId }, data: { ...data, circuitTerms: newTerms as never } });
+    await syncAgreementKwhPerLight(tx, pipelineId);
     await logChange(tx, {
       entity: "offer", entityId: offerId, kind: "edit", field: "terms",
       oldValue: { circuitTerms: oldTerms, pricingModel: offer.pricingModel, revenueSharePct: offer.revenueSharePct, lumpSumMonthlyFee: offer.lumpSumMonthlyFee, unitElectricityRate: offer.unitElectricityRate, tolerancePct: offer.tolerancePct, termMonths: offer.termMonths, spareStockCount: offer.spareStockCount, projectedMonthlyFee: offer.projectedMonthlyFee },

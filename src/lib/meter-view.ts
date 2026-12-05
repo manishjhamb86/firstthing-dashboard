@@ -506,6 +506,7 @@ export async function meterDemoContext(meterId: string, societyId?: string): Pro
           preInstallBaseline: true,
           savingsAgainst: true,
           theoreticalBaseline: true,
+          agreementKwhPerLight: true,
           benchmarkSavingsPct: true,
           rescaleEvents: true,
           devices: { select: EXCLUSION_DEVICE_SELECT },

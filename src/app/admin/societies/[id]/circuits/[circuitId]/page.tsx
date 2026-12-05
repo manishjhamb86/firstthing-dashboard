@@ -15,7 +15,7 @@ import { ReplacementDateForm } from "./replacement-date-form";
 import { RescaleRowActions } from "./rescale-row-actions";
 import { RescaleForm } from "./rescale-form";
 import { DemoReviewPanel } from "./demo-review-panel";
-import { savingsBaselineAt } from "@/lib/savings-baseline";
+import { commissionedLightCount, savingsBaselineAt } from "@/lib/savings-baseline";
 import { SavingsAgainstForm } from "./savings-against-form";
 import { inventoryCountFor } from "@/lib/light-type";
 import { RepresentedCountForm } from "./represented-count-form";
@@ -321,6 +321,9 @@ export default async function CircuitDetailPage({
 
   const effectiveBaseline = savingsBaselineAt(circuit, now);
   const effBaselineNow = effectiveBaseline;
+  // The signed agreement's consumption for the lights as commissioned — shown beside the other two figures.
+  const agreementKwhCommissioned =
+    circuit.agreementKwhPerLight === null ? null : circuit.agreementKwhPerLight * commissionedLightCount(circuit.meteredLightCount, circuit.rescaleEvents);
   const liveRescaleEvents = circuit.rescaleEvents.filter((e) => !e.voidedAt);
   const voidedRescaleEvents = circuit.rescaleEvents.filter((e) => e.voidedAt);
   const openReview = demo ? (circuit.demoResultReviews.find((r) => r.state === "open" && (r.demoId === demo.id || r.demoId === null)) ?? null) : null;
@@ -447,7 +450,15 @@ export default async function CircuitDetailPage({
             unit: circuit.theoreticalBaseline === null ? "no accepted demo" : "kWh/day · rated draw, as commissioned",
           },
           {
-            label: `In force now · ${circuit.savingsAgainst === "theoretical" ? "theoretical" : "benchmark"}`,
+            label: "As per agreement",
+            value: agreementKwhCommissioned === null ? "—" : agreementKwhCommissioned.toFixed(2),
+            unit:
+              agreementKwhCommissioned === null || circuit.agreementKwhPerLight === null
+                ? "no figure in the accepted offer"
+                : `kWh/day · ${circuit.agreementKwhPerLight.toFixed(4)} per light, from the signed agreement`,
+          },
+          {
+            label: `In force now · ${circuit.savingsAgainst === "agreement" ? "as per agreement" : circuit.savingsAgainst}`,
             value: effBaselineNow === null ? "—" : effBaselineNow.toFixed(2),
             unit: effBaselineNow === null ? "no baseline" : liveRescaleEvents.length > 0 ? `after ${liveRescaleEvents.length} rescale${liveRescaleEvents.length === 1 ? "" : "s"}` : "unchanged",
           },
@@ -467,7 +478,13 @@ export default async function CircuitDetailPage({
       <div className="mt-3 mb-6 space-y-2">
         <p className="text-sm text-[var(--text-muted)]">
           Savings on this circuit are measured against its{" "}
-          <strong className="text-[var(--text)]">{circuit.savingsAgainst === "theoretical" ? "theoretical consumption" : "benchmark consumption"}</strong>
+          <strong className="text-[var(--text)]">
+            {circuit.savingsAgainst === "agreement"
+              ? "consumption as per the signed agreement"
+              : circuit.savingsAgainst === "theoretical"
+                ? "theoretical consumption"
+                : "benchmark consumption"}
+          </strong>
           {circuit.savingsAgainstAt && circuit.savingsAgainstReason ? (
             <>
               {" "}— set {formatDate(circuit.savingsAgainstAt)}: {circuit.savingsAgainstReason}
@@ -482,6 +499,7 @@ export default async function CircuitDetailPage({
           current={circuit.savingsAgainst}
           benchmarkKwh={circuit.preInstallBaseline}
           theoreticalKwh={circuit.theoreticalBaseline}
+          agreementKwh={agreementKwhCommissioned}
           canChange={canOverride && !circuit.voidedAt}
         />
       </div>

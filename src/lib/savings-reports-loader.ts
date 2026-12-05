@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import type { SavingsAgainst } from "@/lib/savings-baseline";
 import { circuitName } from "@/lib/circuit-label";
 import { circuitMonitoringStart } from "@/lib/monitoring-projection";
 import { periodBounds } from "@/lib/invoice-month-loader";
@@ -35,7 +36,7 @@ export type ReportRow = {
   /** The figures the report shows — the live version's, else what it would show now. */
   savingsPct: number | null;
   averageKwh: number | null;
-  basis: "benchmark" | "theoretical";
+  basis: SavingsAgainst;
   countedDays: number;
   daysInMonth: number;
   changed: boolean;
@@ -43,7 +44,7 @@ export type ReportRow = {
   attention: string | null;
 };
 
-type CircuitMeta = { id: string; name: string; societyId: string; societyName: string; location: string; savingsAgainst: "benchmark" | "theoretical"; start: Date | null };
+type CircuitMeta = { id: string; name: string; societyId: string; societyName: string; location: string; savingsAgainst: SavingsAgainst; start: Date | null };
 
 async function billingCircuits(onlySocietyId?: string): Promise<CircuitMeta[]> {
   const standings = await loadSocietyStandings();

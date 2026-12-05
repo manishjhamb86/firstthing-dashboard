@@ -329,7 +329,17 @@ export function monthlyEstimate(
   // Taken at the two places the report shows it, and the rest of the sum
   // worked from that in one step (2026-12-02, user's rule): 1.81 ÷ 16 ×
   // 1,155 × 30, never an unseen 1.808667 nor a rounded per-light figure.
-  const rawBefore = c.savingsAgainst === "theoretical" ? c.theoreticalBaseline : c.preInstallBaseline;
+  // As per agreement: the agreement's consumption per light × the lights the
+  // demo's "before" figure covers, so the rest of the sum works on it exactly
+  // as on the other two (2026-12-05).
+  const rawBefore =
+    c.savingsAgainst === "agreement"
+      ? c.agreementKwhPerLight !== null && demoLightCount
+        ? c.agreementKwhPerLight * demoLightCount
+        : null
+      : c.savingsAgainst === "theoretical"
+        ? c.theoreticalBaseline
+        : c.preInstallBaseline;
   const demoBefore = rawBefore === null ? null : Math.round(rawBefore * 100) / 100;
   const totalLightCount = totalLights(c.representedLightCount, report.demoLights);
   const daysInMonth = daysInPeriod(month);
@@ -498,10 +508,10 @@ export async function buildMonthlySnapshot(
     representedLightCount: report.circuit.representedLightCount,
     demoLights: report.demoLights,
     benchmarkSavingsPct: report.circuit.benchmarkSavingsPct,
-    // Only a circuit measured against its theoretical consumption says so:
-    // a benchmark circuit's snapshot stays byte-identical to the ones already
-    // published (sameSnapshot would otherwise flag every one as changed).
-    ...(report.circuit.savingsAgainst === "theoretical" ? { savingsAgainst: "theoretical" as const } : {}),
+    // Only a circuit measured against something other than its benchmark says
+    // so: a benchmark circuit's snapshot stays byte-identical to the ones
+    // already published (sameSnapshot would otherwise flag every one as changed).
+    ...(report.circuit.savingsAgainst !== "benchmark" ? { savingsAgainst: report.circuit.savingsAgainst } : {}),
     month,
     baselineKwhPerDay: lastDay ? baselineAt(lastDay) : report.effBaselineNow,
     days,

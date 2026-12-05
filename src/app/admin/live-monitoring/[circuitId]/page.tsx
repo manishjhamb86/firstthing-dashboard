@@ -1,5 +1,5 @@
 import { ExclusionNote } from "@/components/exclusion-note";
-import { savingsBaselineAt } from "@/lib/savings-baseline";
+import { SAVINGS_AGAINST_META, savingsBaselineAt } from "@/lib/savings-baseline";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -274,7 +274,7 @@ export default async function LiveMonitoringCircuitPage({
                 {baselineRescaled && (
                   <div className="flex justify-between gap-4">
                     <dt className="text-[var(--text-subtle)]">
-                      {circuit.savingsAgainst === "theoretical" ? "Theoretical consumption in force (rescaled)" : "Baseline in force (rescaled)"}
+                      {`${SAVINGS_AGAINST_META[circuit.savingsAgainst].figureLabel} (rescaled)`}
                     </dt>
                     <dd className="num">{baselineNow?.toFixed(2)} kWh/day</dd>
                   </div>

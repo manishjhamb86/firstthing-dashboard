@@ -1,5 +1,5 @@
 import { benchmarkCeiling, EXCLUSION_DEVICE_SELECT, excludedKwhAt, exclusionFromDevices } from "@/lib/circuit-load";
-import { SAVINGS_BASELINE_SELECT, savingsBaselineAt } from "@/lib/savings-baseline";
+import { SAVINGS_AGAINST_META, SAVINGS_BASELINE_SELECT, savingsBaselineAt } from "@/lib/savings-baseline";
 import Link from "next/link";
 import { formatDate } from "@/lib/format-date";
 import { notFound, redirect } from "next/navigation";
@@ -238,7 +238,7 @@ export default async function DeviationPage({ params }: { params: Promise<{ id: 
               </dd>
             </div>
             <div>
-              <dt className="lbl">{line.circuit.savingsAgainst === "theoretical" ? "Theoretical consumption in force" : "Baseline in force"}</dt>
+              <dt className="lbl">{SAVINGS_AGAINST_META[line.circuit.savingsAgainst].figureLabel}</dt>
               <dd className="num">{baseline.toFixed(2)} kWh/day</dd>
             </div>
           </dl>

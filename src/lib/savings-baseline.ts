@@ -15,12 +15,12 @@
 
 import { effectiveBaselineAt, effectiveLightCountAt, type RescaleEvent } from "./benchmark-rescale";
 
-export type SavingsAgainst = "benchmark" | "theoretical";
+export type SavingsAgainst = "benchmark" | "theoretical" | "agreement";
 
-export const SAVINGS_AGAINST_VALUES: SavingsAgainst[] = ["benchmark", "theoretical"];
+export const SAVINGS_AGAINST_VALUES: SavingsAgainst[] = ["benchmark", "theoretical", "agreement"];
 
 export function isSavingsAgainst(v: unknown): v is SavingsAgainst {
-  return v === "benchmark" || v === "theoretical";
+  return v === "benchmark" || v === "theoretical" || v === "agreement";
 }
 
 /** How each basis is named on screens and the printed report. */
@@ -49,6 +49,12 @@ export const SAVINGS_AGAINST_META: Record<
     noun: "theoretical consumption of the lights",
     describe: "What the circuit's own lights are rated to draw: Σ count × watts × hours ÷ 1000 from its load inventory, stored beside the benchmark consumption.",
   },
+  agreement: {
+    label: "As per agreement",
+    figureLabel: "Consumption as per agreement in force",
+    noun: "consumption stated in the signed agreement",
+    describe: "The signed agreement's consumption per light (its stated pre-installation consumption ÷ the lights it priced), × the lights on the circuit.",
+  },
 };
 
 /**
@@ -62,6 +68,8 @@ export type SavingsBaselineSource = {
   preInstallBaseline: number | null;
   /** Theoretical consumption — the lights' rated draw, kWh/day, as commissioned. Kept beside the benchmark. */
   theoreticalBaseline: number | null;
+  /** The signed agreement's consumption per light, kWh/day. Read only on the agreement basis. */
+  agreementKwhPerLight: number | null;
   /** Live: follows rescale events. */
   meteredLightCount: number;
   rescaleEvents: RescaleEvent[];
@@ -76,6 +84,7 @@ export const SAVINGS_BASELINE_SELECT = {
   savingsAgainst: true,
   preInstallBaseline: true,
   theoreticalBaseline: true,
+  agreementKwhPerLight: true,
   meteredLightCount: true,
   rescaleEvents: true,
 } as const;
@@ -114,6 +123,19 @@ export function theoreticalKwhAt(
 }
 
 /**
+ * The agreement's consumption for the lights counted on `at`: its per-light
+ * figure × those lights. A light-count change therefore moves it by the same
+ * newCount ÷ oldCount as the other two figures.
+ */
+export function agreementKwhAt(
+  src: Pick<SavingsBaselineSource, "agreementKwhPerLight" | "meteredLightCount" | "rescaleEvents">,
+  at: Date,
+): number | null {
+  if (src.agreementKwhPerLight == null || !(src.agreementKwhPerLight > 0)) return null;
+  return src.agreementKwhPerLight * lightCountAt(src, at);
+}
+
+/**
  * THE check. The "before" figure in force on `at` for this circuit: its
  * benchmark consumption or its theoretical consumption, whichever its
  * `savingsAgainst` column names. Everything that needs the previous
@@ -121,11 +143,17 @@ export function theoreticalKwhAt(
  *
  *  - benchmark: the commissioned baseline with every rescale applied — exactly
  *    `effectiveBaselineAt`, so a circuit left on the default sees no change.
+ *  - agreement: the signed agreement's consumption per light × the lights
+ *    counted on `at`.
  *  - theoretical: the stored theoretical, rescaled the same way. Only once the
  *    circuit has a commissioned baseline: before a demo is accepted there is no
  *    saving to state on either basis.
  */
 export function savingsBaselineAt(src: SavingsBaselineSource, at: Date): number | null {
+  if (src.savingsAgainst === "agreement") {
+    if (src.preInstallBaseline == null) return null;
+    return agreementKwhAt(src, at);
+  }
   if (src.savingsAgainst === "theoretical") {
     if (src.preInstallBaseline == null) return null;
     return theoreticalKwhAt(src, at);
@@ -145,8 +173,10 @@ export function refuseSavingsAgainstChange(input: {
   hasCommissionedBaseline: boolean;
   /** The circuit's stored theoretical consumption. */
   theoreticalBaseline: number | null;
+  /** The agreement's consumption per light, from the accepted offer. */
+  agreementKwhPerLight?: number | null;
 }): string | null {
-  if (!isSavingsAgainst(input.next)) return "Choose benchmark or theoretical consumption.";
+  if (!isSavingsAgainst(input.next)) return "Choose benchmark, theoretical consumption or as per agreement.";
   if (input.next === input.current) return "This circuit already calculates its savings against that figure.";
   if (!input.reason.trim()) {
     return "Changing what savings are measured against moves a billable figure — record why.";
@@ -154,7 +184,10 @@ export function refuseSavingsAgainstChange(input: {
   if (input.next === "theoretical" && input.theoreticalBaseline === null) {
     return "This circuit has no theoretical consumption recorded — add its lights to the load inventory first.";
   }
-  if (input.next === "theoretical" && !input.hasCommissionedBaseline) {
+  if (input.next === "agreement" && (input.agreementKwhPerLight == null || !(input.agreementKwhPerLight > 0))) {
+    return "The accepted offer doesn't state this circuit's consumption as per the agreement — record it under the agreement's 'Correct the terms' first.";
+  }
+  if (input.next !== "benchmark" && !input.hasCommissionedBaseline) {
     return "This circuit has no commissioned baseline yet — finish the demo before choosing what savings are measured against.";
   }
   return null;

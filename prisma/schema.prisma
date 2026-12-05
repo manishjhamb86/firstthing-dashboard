@@ -1356,6 +1356,12 @@ model Circuit {
   /// resyncCircuitFigures, and stays as commissioned: a light-count change
   /// rescales it by replay (src/lib/savings-baseline.ts), never in place.
   theoreticalBaseline           Float?      @map("theoretical_baseline")
+  /// The signed agreement's consumption per light, kWh/day — the accepted
+  /// offer's stated pre-installation consumption ÷ the lights it priced
+  /// (2026-12-05). A cache of the offer term, rewritten whenever the accepted
+  /// offer's terms change (syncAgreementKwhPerLight); read only when
+  /// savingsAgainst = agreement.
+  agreementKwhPerLight          Float?      @map("agreement_kwh_per_light")
   // FEAT-014 — the number the contract prices against (CON-20's 60-80%
   // band). System-computed only; FEAT-014-AC-4 requires no manual entry
   // path exists for it. FEAT-014 AC-8 (2026-08-27) adds ONE: a recorded
@@ -3111,6 +3117,10 @@ enum CalculationSource {
 enum SavingsAgainst {
   benchmark
   theoretical
+  /// The consumption per light the signed agreement states (the accepted
+  /// offer's pre-installation figure ÷ the lights it priced), × the lights
+  /// on the circuit (2026-12-05, user-chosen).
+  agreement
 
   @@map("savings_against")
 }

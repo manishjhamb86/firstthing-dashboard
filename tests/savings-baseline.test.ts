@@ -15,6 +15,7 @@ const base: SavingsBaselineSource = {
   savingsAgainst: "benchmark",
   preInstallBaseline: 54,
   theoreticalBaseline: 62.4,
+  agreementKwhPerLight: 0.48,
   meteredLightCount: 100,
   rescaleEvents: [],
 };
@@ -85,5 +86,25 @@ describe("refuseSavingsAgainstChange", () => {
   });
   it("lets a circuit return to the benchmark without needing a theoretical", () => {
     expect(refuseSavingsAgainstChange({ ...ok, current: "theoretical", next: "benchmark", theoreticalBaseline: null })).toBeNull();
+  });
+});
+
+describe("savings measured as per the agreement", () => {
+  it("is the agreement's consumption per light × the lights on the circuit", () => {
+    expect(savingsBaselineAt({ ...base, savingsAgainst: "agreement" }, d("2026-02-01"))).toBeCloseTo(48, 9);
+  });
+  it("moves with a light-count change like the other two figures", () => {
+    const src = { ...base, savingsAgainst: "agreement" as const, meteredLightCount: 150, rescaleEvents: [rescale] };
+    expect(savingsBaselineAt(src, d("2026-02-01"))).toBeCloseTo(48, 9);
+    expect(savingsBaselineAt(src, d("2026-03-15"))).toBeCloseTo(72, 9);
+  });
+  it("states nothing before a demo is accepted or without an agreement figure", () => {
+    expect(savingsBaselineAt({ ...base, savingsAgainst: "agreement", preInstallBaseline: null }, d("2026-02-01"))).toBeNull();
+    expect(savingsBaselineAt({ ...base, savingsAgainst: "agreement", agreementKwhPerLight: null }, d("2026-02-01"))).toBeNull();
+  });
+  it("refuses the switch when the accepted offer states no figure", () => {
+    const input = { current: "theoretical" as const, next: "agreement", reason: "Priced on the agreement", hasCommissionedBaseline: true, theoreticalBaseline: 62.4 };
+    expect(refuseSavingsAgainstChange({ ...input, agreementKwhPerLight: null })).toMatch(/Correct the terms/);
+    expect(refuseSavingsAgainstChange({ ...input, agreementKwhPerLight: 0.48 })).toBeNull();
   });
 });

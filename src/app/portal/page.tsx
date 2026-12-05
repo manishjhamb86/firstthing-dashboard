@@ -457,11 +457,13 @@ export default async function PortalHomePage() {
                   value={pctText}
                   label="Savings achieved"
                   detail={
-                    energy && energy.circuits.length > 0 && energy.circuits.every((c) => c.savingsAgainst === "theoretical")
-                      ? "vs the theoretical consumption of your lights"
-                      : energy && energy.circuits.some((c) => c.savingsAgainst === "theoretical")
-                        ? "vs your pre-install baseline or the lights' theoretical consumption, per circuit"
-                        : "vs your pre-install baseline"
+                    energy && energy.circuits.length > 0 && energy.circuits.every((c) => c.savingsAgainst === "agreement")
+                      ? "vs the consumption stated in your agreement"
+                      : energy && energy.circuits.length > 0 && energy.circuits.every((c) => c.savingsAgainst === "theoretical")
+                        ? "vs the theoretical consumption of your lights"
+                        : energy && energy.circuits.some((c) => c.savingsAgainst !== "benchmark")
+                          ? "vs the figure each circuit is measured against"
+                          : "vs your pre-install baseline"
                   }
                 />
                 <HealthBubble issues={healthIssues} summary={healthSummary} />

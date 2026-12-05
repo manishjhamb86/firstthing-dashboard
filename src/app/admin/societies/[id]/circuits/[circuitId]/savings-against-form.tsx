@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { setSavingsAgainst } from "./savings-against-actions";
 import { ErrorText } from "@/components/ui";
 import { SAVINGS_AGAINST_META, type SavingsAgainst } from "@/lib/savings-baseline";
 
 /**
- * Which figure this circuit's savings are measured against, where the two
+ * Which figure this circuit's savings are measured against, where the
  * figures are shown. Closed by default, like the other billing-affecting
  * controls on this page; changing it asks for a reason (INV-03).
  */
@@ -15,12 +16,14 @@ export function SavingsAgainstForm({
   current,
   benchmarkKwh,
   theoreticalKwh,
+  agreementKwh,
   canChange,
 }: {
   circuitId: string;
   current: SavingsAgainst;
   benchmarkKwh: number | null;
   theoreticalKwh: number | null;
+  agreementKwh: number | null;
   canChange: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -28,6 +31,7 @@ export function SavingsAgainstForm({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
   const fmt = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)} kWh/day`);
 
   if (!canChange) return null;
@@ -41,6 +45,7 @@ export function SavingsAgainstForm({
   const options: { value: SavingsAgainst; kwh: number | null }[] = [
     { value: "benchmark", kwh: benchmarkKwh },
     { value: "theoretical", kwh: theoreticalKwh },
+    { value: "agreement", kwh: agreementKwh },
   ];
   return (
     <div className="space-y-2.5 text-sm max-w-md">
@@ -81,6 +86,7 @@ export function SavingsAgainstForm({
                 setError(undefined);
                 setOpen(false);
                 setReason("");
+                router.refresh();
               }
             })
           }

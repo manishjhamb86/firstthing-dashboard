@@ -1,5 +1,6 @@
 "use server";
 
+import { syncAgreementKwhPerLight } from "@/lib/agreement-kwh";
 import { refuseFullInstallationCount } from "@/lib/light-population";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
@@ -1001,6 +1002,8 @@ export async function createContractFromAgreement(input: {
         respondedAt: executedOn,
       },
     });
+
+    await syncAgreementKwhPerLight(tx, pipeline.id);
 
     const agreement = await tx.agreement.create({
       data: {

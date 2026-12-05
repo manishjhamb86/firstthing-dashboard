@@ -186,3 +186,19 @@ export function projectedMonthlyFee(input: {
 export function termPricedLights(t: Pick<OfferCircuitTerm, "representedLightCount" | "demoLightCount">): number {
   return t.representedLightCount + (t.demoLightCount ?? 0);
 }
+
+/**
+ * The agreement's consumption per light, kWh/day, from an accepted offer's
+ * term: its stated pre-installation consumption ÷ the lights it priced
+ * (Gaur Saundaryam: 28,800 kWh/month ÷ 30 ÷ 2,000 = 0.48). Where a term
+ * states no figure of its own, the demo's baseline per demo light. Null when
+ * neither gives a positive figure.
+ */
+export function termKwhPerLight(
+  t: Pick<OfferCircuitTerm, "representedLightCount" | "demoLightCount" | "preInstallKwhPerDay" | "preInstallBaseline" | "meteredLightCount">,
+): number | null {
+  const lights = termPricedLights(t);
+  if (t.preInstallKwhPerDay != null && t.preInstallKwhPerDay > 0 && lights > 0) return t.preInstallKwhPerDay / lights;
+  if (t.preInstallBaseline > 0 && t.meteredLightCount > 0) return t.preInstallBaseline / t.meteredLightCount;
+  return null;
+}

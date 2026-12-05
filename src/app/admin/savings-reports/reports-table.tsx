@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { StatusChip, type ChipTone } from "@/components/ui";
 import { formatDate } from "@/lib/format-date";
 import { STATUS_LABEL, type ReportStatus } from "@/lib/savings-report-status";
+import type { SavingsAgainst } from "@/lib/savings-baseline";
 import { publishReports } from "./actions";
 
 type Row = {
@@ -22,7 +23,7 @@ type Row = {
   publishedBy: string | null;
   savingsPct: number | null;
   averageKwh: number | null;
-  basis: "benchmark" | "theoretical";
+  basis: SavingsAgainst;
   countedDays: number;
   daysInMonth: number;
   changed: boolean;
@@ -145,6 +146,7 @@ export function ReportsTable({ rows, period, canPublish }: { rows: Row[]; period
           <option value="">Any basis</option>
           <option value="benchmark">Benchmark consumption</option>
           <option value="theoretical">Theoretical consumption</option>
+          <option value="agreement">As per agreement</option>
         </select>
       </div>
 
@@ -220,7 +222,7 @@ export function ReportsTable({ rows, period, canPublish }: { rows: Row[]; period
                       )}
                     </div>
                     <div className="col-start-2 text-[12.5px] text-[var(--text-muted)] md:col-start-auto">
-                      {r.countedDays} of {r.daysInMonth} days · {r.basis === "theoretical" ? "theoretical" : "benchmark"}
+                      {r.countedDays} of {r.daysInMonth} days · {r.basis === "agreement" ? "as per agreement" : r.basis}
                     </div>
                     <div className="col-start-2 text-[12.5px] text-[var(--text-muted)] md:col-start-auto">
                       {r.publishedAt ? `${formatDate(r.publishedAt)}${r.publishedBy ? ` · ${r.publishedBy}` : ""}` : "—"}

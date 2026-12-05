@@ -196,8 +196,9 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         key: i.basis === "theoretical",
       },
       {
-        label: "As per agreement consumption",
+        label: `As per agreement consumption${i.basis === "agreement" ? " — USED" : ""}`,
         value: i.agreement ? `${f2(i.agreement.kwhPerDay)} kWh/day` : "—",
+        key: i.basis === "agreement",
         note: i.agreement
           ? `for ${lightsNote(i.agreement.kwhPerDay, i.agreement.lights)} — ${i.agreement.basis === "agreement" ? "as stated in the signed agreement" : `from the accepted offer, on the ${AGREEMENT_BASIS[i.agreement.basis ?? "demo"] ?? i.agreement.basis}`}`
           : "no accepted offer with this circuit's terms",
@@ -217,6 +218,17 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
       });
     }
     originFormula = `Benchmark consumption = the accepted demos' pre-installation average = ${f2(i.benchmarkKwh)} kWh/day`;
+  } else if (i.basis === "agreement") {
+    const perLight = i.agreement && i.agreement.lights > 0 ? i.agreement.kwhPerDay / i.agreement.lights : null;
+    originRows.push({
+      label: "The agreement's consumption per light",
+      value: perLight === null ? "—" : `${perLight.toFixed(4)} kWh/day`,
+      note: i.agreement ? `${f2(i.agreement.kwhPerDay)} kWh/day ÷ ${num(i.agreement.lights)} lights, from the accepted offer` : "no accepted offer with this circuit's terms",
+    });
+    originFormula =
+      perLight === null
+        ? undefined
+        : `As per agreement = ${perLight.toFixed(4)} kWh/day per light × the lights on the circuit (${num(i.commissionedLights)} as commissioned) = ${f2(perLight * i.commissionedLights)} kWh/day`;
   } else {
     for (const l of i.inventory) {
       originRows.push({
@@ -235,7 +247,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
       originRows.push({
         label: `Light-count change · ${iso(r.effectiveDate)}`,
         value: `${num(r.previousLightCount)} → ${num(r.newLightCount)} lights`,
-        note: i.basis === "benchmark" ? `baseline ${f2(r.previousBaseline)} → ${f2(r.rescaledBaseline)} kWh/day` : "the theoretical figure is rescaled by the same ratio",
+        note: i.basis === "benchmark" ? `baseline ${f2(r.previousBaseline)} → ${f2(r.rescaledBaseline)} kWh/day` : `the ${i.basis === "agreement" ? "agreement" : "theoretical"} figure is rescaled by the same ratio`,
       });
     }
   }
@@ -465,8 +477,8 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   }
   // Is the per-light consumption in use the one the agreement priced? (2026-12-04, user-asked)
   {
-    const usedKwh = i.basis === "theoretical" ? i.theoreticalKwh : i.benchmarkKwh;
-    const usedLights = i.basis === "theoretical" ? i.theoreticalLights : i.benchmarkLights;
+    const usedKwh = i.basis === "agreement" ? (i.agreement?.kwhPerDay ?? null) : i.basis === "theoretical" ? i.theoreticalKwh : i.benchmarkKwh;
+    const usedLights = i.basis === "agreement" ? i.agreement?.lights : i.basis === "theoretical" ? i.theoreticalLights : i.benchmarkLights;
     if (usedKwh !== null && usedLights && usedLights > 0 && i.agreement && i.agreement.lights > 0) {
       const used = usedKwh / usedLights;
       const agreed = i.agreement.kwhPerDay / i.agreement.lights;
@@ -543,7 +555,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         : recomputed - agreed < -Math.abs(tol)
           ? "below"
           : "within";
-  const other = i.basis === "theoretical" ? { label: "Pre-installation baseline", kwhPerDay: i.benchmarkKwh } : { label: "Theoretical consumption", kwhPerDay: i.theoreticalKwh };
+  const other = i.basis === "benchmark" ? { label: "Theoretical consumption", kwhPerDay: i.theoreticalKwh } : { label: "Pre-installation baseline", kwhPerDay: i.benchmarkKwh };
   const e = i.estimate;
   const firsthingPct = i.terms && i.terms.pricingModel !== "lump_sum" && i.terms.societySharePct !== null ? 100 - i.terms.societySharePct : null;
   const overview: TraceOverview = {

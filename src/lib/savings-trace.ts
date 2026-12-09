@@ -15,6 +15,9 @@ import {
   SAVINGS_BAND_META,
   comparableBaseline,
   excludedKwhAt,
+  exclusionAt,
+  periodSavingsSummary,
+  replacedLightCount,
   hasExclusion,
   keptKwhAt,
   removedKwhAt,
@@ -324,16 +327,25 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   let savedSum = 0;
   let replacedSum = 0;
   const distinct = new Set<number>();
+  // Kept fittings changed on a date (2026-12-09): from that day their new draw
+  // comes off and the before figure moves with it — exclusionAt, the same as
+  // the report. A trace that skipped it disagreed with the report it checks.
   for (const d of counted) {
-    const b = i.baselineAt(new Date(d.date));
-    if (b === null) continue;
+    const b0d = i.baselineAt(new Date(d.date));
+    if (b0d === null) continue;
+    const { ex: exd, shift } = exclusionAt(i.exclusion, d.date);
+    const b = b0d + shift;
     distinct.add(Math.round(b * 1e6));
-    const replaced = b - excludedKwhAt(b, i.exclusion);
+    const replaced = b - excludedKwhAt(b, exd);
     if (replaced <= 0) continue;
-    savedSum += comparableBaseline(b, i.exclusion) - d.kWh;
+    savedSum += comparableBaseline(b, exd) - d.kWh;
     replacedSum += replaced;
   }
-  const recomputed = replacedSum > 0 ? (savedSum / replacedSum) * 100 : null;
+  // The figure itself comes from the report's own function, so the two cannot differ.
+  const recomputed = replacedSum > 0 ? periodSavingsSummary(i.baselineAt, counted, i.exclusion).savingsPct : null;
+  const lastCountedDate = counted.length > 0 ? counted[counted.length - 1].date : null;
+  const { ex: exNow, shift: shiftNow } = exclusionAt(i.exclusion, lastCountedDate);
+  const bNow = b0 === null ? null : b0 + shiftNow;
   const single = distinct.size <= 1 && b0 !== null && avg !== null;
   const nStep = hasExclusion(i.exclusion) ? 5 : 4;
   steps.push({
@@ -344,13 +356,16 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
       ...(distinct.size > 1
         ? [{ label: "Baseline changed during the month", value: `${distinct.size} figures`, note: "a light-count change landed mid-month — each day uses the baseline in force that day, then the days are summed" }]
         : []),
-      { label: "Before (comparable baseline)", value: single ? `${f2(comparableBaseline(b0!, i.exclusion))} kWh/day` : "per day", note: "baseline less any fixtures taken off the circuit" },
+      ...(shiftNow !== 0
+        ? [{ label: "Kept fittings changed", value: `${shiftNow >= 0 ? "+" : "−"}${f2(Math.abs(shiftNow))} kWh/day`, note: "a dated change to fittings that are not ours — their new draw comes off, and the before figure moves by the same amount" }]
+        : []),
+      { label: "Before (comparable baseline)", value: single ? `${f2(comparableBaseline(bNow!, exNow))} kWh/day` : "per day", note: "baseline less any fixtures taken off the circuit" },
       { label: "After (average consumption)", value: `${f2(avg)} kWh/day` },
-      { label: "Saved per day", value: single ? `${f2(comparableBaseline(b0!, i.exclusion) - avg!)} kWh/day` : `${f2(counted.length > 0 ? savedSum / counted.length : null)} kWh/day`, note: "average over counted days" },
+      { label: "Saved per day", value: single ? `${f2(comparableBaseline(bNow!, exNow) - avg!)} kWh/day` : `${f2(counted.length > 0 ? savedSum / counted.length : null)} kWh/day`, note: "average over counted days" },
       { label: "Verified savings", value: recomputed === null ? "—" : `${f1(recomputed)}%`, note: recomputed === null ? undefined : SAVINGS_BAND_META[savingsBand(recomputed)].label, key: true },
     ],
     formula: single
-      ? `(${f2(comparableBaseline(b0!, i.exclusion))} − ${f2(avg)}) ÷ ${f2(b0! - excludedKwhAt(b0!, i.exclusion))} × 100 = ${recomputed === null ? "—" : f1(recomputed)}%`
+      ? `(${f2(comparableBaseline(bNow!, exNow))} − ${f2(avg)}) ÷ ${f2(bNow! - excludedKwhAt(bNow!, exNow))} × 100 = ${recomputed === null ? "—" : f1(recomputed)}%`
       : `Σ(before − day) ÷ Σ(replaced baseline) × 100 = ${f2(savedSum)} ÷ ${f2(replacedSum)} × 100 = ${recomputed === null ? "—" : f1(recomputed)}%`,
   });
 
@@ -493,8 +508,14 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   }
   // Is the per-light consumption in use the one the agreement priced? (2026-12-04, user-asked)
   {
-    const usedKwh = i.basis === "agreement" ? (i.agreement?.kwhPerDay ?? null) : i.basis === "theoretical" ? i.theoreticalKwh : i.benchmarkKwh;
-    const usedLights = i.basis === "agreement" ? i.agreement?.lights : i.basis === "theoretical" ? i.theoreticalLights : i.benchmarkLights;
+    // On the benchmark the demo's figure includes fittings that are not ours,
+    // so they come out and it is divided by the lights replaced (2026-12-09,
+    // user-caught: 22.54 ÷ 53 counted Arihant Arden's 9 kept ramp lights).
+    const demoEx = i.demoExclusion ?? i.exclusion;
+    const benchKwh = i.benchmarkKwh === null ? null : i.benchmarkKwh - excludedKwhAt(i.benchmarkKwh, demoEx);
+    const benchLights = i.benchmarkLights ? replacedLightCount(i.benchmarkLights, demoEx) : i.benchmarkLights;
+    const usedKwh = i.basis === "agreement" ? (i.agreement?.kwhPerDay ?? null) : i.basis === "theoretical" ? i.theoreticalKwh : benchKwh;
+    const usedLights = i.basis === "agreement" ? i.agreement?.lights : i.basis === "theoretical" ? i.theoreticalLights : benchLights;
     if (usedKwh !== null && usedLights && usedLights > 0 && i.agreement && i.agreement.lights > 0) {
       const used = usedKwh / usedLights;
       const agreed = i.agreement.kwhPerDay / i.agreement.lights;
@@ -505,7 +526,7 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
         detail:
           off <= 0.005
             ? `both ${agreed.toFixed(4)} kWh/day per light`
-            : `${meta.label.toLowerCase()} gives ${used.toFixed(4)} kWh/day per light (${f2(usedKwh)} ÷ ${usedLights}); the agreement priced ${agreed.toFixed(4)} (${f2(i.agreement.kwhPerDay)} ÷ ${i.agreement.lights}) — ${(off * 100).toFixed(1)}% apart`,
+            : `${meta.label.toLowerCase()} gives ${used.toFixed(4)} kWh/day per light (${i.basis === "benchmark" && i.benchmarkKwh !== null && benchKwh !== null && benchKwh < i.benchmarkKwh ? `(${f2(i.benchmarkKwh)} − ${f2(i.benchmarkKwh - benchKwh)} for the fittings not ours)` : f2(usedKwh)} ÷ ${usedLights}); the agreement priced ${agreed.toFixed(4)} (${f2(i.agreement.kwhPerDay)} ÷ ${i.agreement.lights}) — ${(off * 100).toFixed(1)}% apart`,
       });
     }
   }

@@ -10405,3 +10405,12 @@ in the saving, no longer taken off" / "still on the circuit, not ours — consum
 inventory line shows both the demo record and the installation record; the dated-change refusal names the record
 and the exact place to change it; and the installation form refuses to record none kept while a dated change is on
 record. Data not changed — the two records are the user's to correct.
+
+**2026-12-10 — two of the calculation-trace checks were wrong (user-caught on Arihant Arden).** "Verified savings:
+trace vs report" worked the saving out its own way without the dated kept-fitting change (48.17% against the
+report's 56.08%); the trace now takes `exclusionAt` per day and its figure from `periodSavingsSummary`, the report's
+own function, so the two cannot differ. "Consumption per light" divided the demo's 22.54 by all 53 fittings,
+counting the 9 kept ramp lights; on the benchmark basis it now takes the fittings not ours out and divides by the
+lights replaced ((22.54 − 1.30) ÷ 44 = 0.4828). The fee check (₹14,080.63 vs ₹14,000) is a real difference, not a
+bug: the agreement priced 0.48 kWh/day per light (360 ÷ 750, 20 W × 24 h) and the circuit measures against the
+demo's 0.4828 — 0.6% more, and the report's saved ₹ follows it.

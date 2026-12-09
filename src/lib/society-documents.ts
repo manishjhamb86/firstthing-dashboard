@@ -107,7 +107,21 @@ export async function societyDocuments(
         ],
       },
       orderBy: [{ period: "desc" }, { issuedAt: { sort: "desc", nulls: "last" } }, { uploadedAt: "desc" }],
-      select: { id: true, docType: true, period: true, issuedAt: true, version: true, fileName: true, byteSize: true, s3Key: true, uploadedAt: true, reviewedAt: true },
+      select: {
+        id: true,
+        docType: true,
+        period: true,
+        issuedAt: true,
+        version: true,
+        fileName: true,
+        byteSize: true,
+        s3Key: true,
+        uploadedAt: true,
+        reviewedAt: true,
+        documentDate: true,
+        signedOn: true,
+        aiReading: { select: { status: true, documentDate: true, signedOn: true } },
+      },
     }),
     db.publishedSavingsReport.findMany({
       where: { societyId, voidedAt: null },
@@ -168,9 +182,11 @@ export async function societyDocuments(
       id: d.id,
       docType: d.docType,
       period: d.period,
-      date: (d.issuedAt ?? d.uploadedAt).toISOString(),
+      // The date the document itself carries, not when it was uploaded
+      // (2026-12-10, user-caught: every old record read its bulk-upload day).
+      date: documentOwnDate(d).toISOString(),
       title: d.fileName,
-      detail: `${d.issuedAt ? `dated ${formatDateTime(d.issuedAt)} · ` : ""}filed ${formatDate(d.uploadedAt)} · ${kb(d.byteSize)}${d.version > 1 ? ` · v${d.version}` : ""}${
+      detail: `${d.issuedAt ? `dated ${formatDateTime(d.issuedAt)} · ` : ""}uploaded ${formatDate(d.uploadedAt)} · ${kb(d.byteSize)}${d.version > 1 ? ` · v${d.version}` : ""}${
         !opts.forSociety && needsReview(d.docType) && !d.reviewedAt ? " · not reviewed — hidden from the society" : ""
       }`,
       portalHref: publicS3Url(d.s3Key),
@@ -253,4 +269,30 @@ export async function societyDocuments(
   );
 
   return { agreement, rows };
+}
+
+/**
+ * The date a filed document carries (2026-12-10, user-caught: every old record
+ * showed its bulk-upload day). In order: the date confirmed on review, the
+ * signing date of an agreement, a gate pass's own date and time, what AI read
+ * from the document, and only when nothing else is known, when it was uploaded.
+ */
+export function documentOwnDate(d: {
+  docType: string;
+  documentDate: Date | null;
+  signedOn: Date | null;
+  issuedAt: Date | null;
+  uploadedAt: Date;
+  aiReading?: { status: string; documentDate: Date | null; signedOn: Date | null } | null;
+}): Date {
+  const ai = d.aiReading?.status === "ok" ? d.aiReading : null;
+  const agreement = d.docType === "agreement";
+  return (
+    (agreement ? d.signedOn : null) ??
+    d.documentDate ??
+    d.issuedAt ??
+    (agreement ? ai?.signedOn : null) ??
+    ai?.documentDate ??
+    d.uploadedAt
+  );
 }

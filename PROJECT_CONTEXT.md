@@ -10423,3 +10423,8 @@ as a word is certain and decides how the document's numeric dates read; an agree
 prepared nor before its stamp paper was bought; an ambiguous numeric date takes the reading these rules leave
 standing, else the one nearest a certain date, else day-first. The reader now also returns every other date on the
 document (stamp paper, notary, attestation) with its words, and the stored notes say which rule decided.
+
+**2026-12-10 — a filed document is dated by itself, not by its upload (user-caught: every old record read
+27-Sep-2026, its bulk-upload day).** The society's documents list (back office and portal) dates each filed document
+by `documentOwnDate`: an agreement's signing date, the date confirmed on review, a gate pass's own date, what AI read,
+and only then the upload time. Upload times are never rewritten — the detail line still says "uploaded …".

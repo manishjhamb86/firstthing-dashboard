@@ -14,6 +14,7 @@ import { LightReplacementForm, ReplacementFollowUpStatus, ReplacementRecord } fr
 import { ReplacementDateForm } from "./replacement-date-form";
 import { RescaleRowActions } from "./rescale-row-actions";
 import { RescaleForm } from "./rescale-form";
+import { rescaleBasisFor } from "@/lib/rescale-basis";
 import { DemoReviewPanel } from "./demo-review-panel";
 import { commissionedLightCount, savingsBaselineAt } from "@/lib/savings-baseline";
 import { SavingsAgainstForm } from "./savings-against-form";
@@ -1068,6 +1069,7 @@ export default async function CircuitDetailPage({
               </summary>
               <div className="mt-3">
                 <RescaleForm
+                  basis={await rescaleBasisFor(circuit.id)}
                   circuitId={circuit.id}
                   currentLightCount={circuit.meteredLightCount}
                   effectiveBaseline={effectiveBaseline}

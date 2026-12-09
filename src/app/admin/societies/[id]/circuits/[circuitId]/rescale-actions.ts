@@ -6,7 +6,8 @@ import { resolveAdmin } from "@/lib/admin-permissions";
 import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 import { logger } from "@/lib/logger";
 import { isDemoMode } from "@/lib/demo-mode";
-import { REFUSAL_MESSAGE, refuseRescale, refuseVoid, rescaleBaseline } from "@/lib/benchmark-rescale";
+import { REFUSAL_MESSAGE, refuseRescale, refuseVoid, rescaledBaselineFor } from "@/lib/benchmark-rescale";
+import { rescaleBasisFor } from "@/lib/rescale-basis";
 import { utcMidnight as startOfDayUTC, validateDeviceLine } from "@/lib/circuit-load";
 import { requireSuperApproval } from "@/lib/pending-approval";
 import { resyncCircuitFigures } from "@/lib/circuit-figures";
@@ -102,7 +103,9 @@ export async function recordLightCountChange(
 
   // Non-null past refuseRescale, which checks both.
   const previousBaseline = circuit.preInstallBaseline!;
-  const rescaledBaseline = rescaleBaseline(previousBaseline, circuit.meteredLightCount, input.newLightCount);
+  // From the commissioned baseline and its own light count, with kept
+  // fittings' draw left as it was (2026-12-09, the user's formula).
+  const rescaledBaseline = rescaledBaselineFor({ ...(await rescaleBasisFor(circuitId)), newLightCount: input.newLightCount });
 
   const approval = await requireSuperApproval({
     actorId: gate.actorId,
@@ -352,11 +355,7 @@ export async function correctRescaleEvent(
     return { error: REFUSAL_MESSAGE[refusal] };
   }
 
-  const rescaledBaseline = rescaleBaseline(
-    event.previousBaseline,
-    event.previousLightCount,
-    input.newLightCount,
-  );
+  const rescaledBaseline = rescaledBaselineFor({ ...(await rescaleBasisFor(event.circuitId)), newLightCount: input.newLightCount });
 
   const approval = await requireSuperApproval({
     actorId: gate.actorId,

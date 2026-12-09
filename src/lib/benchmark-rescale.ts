@@ -49,6 +49,35 @@ export function rescaleBaseline(baseline: number, previousLightCount: number, ne
   return (baseline / previousLightCount) * newLightCount;
 }
 
+/**
+ * The baseline for a new light count (2026-12-09, the user's formula): only
+ * the part of the commissioned baseline the counted lights drew is scaled;
+ * fittings kept on the circuit unreplaced (their draw `keptKwh`) stay as they
+ * were.
+ *
+ *   ((B₀ − kept) ÷ lights₀ × lights) + kept
+ *
+ * Always from the commissioned baseline and the count it was measured on —
+ * never from the previous rescale, so one mistake never compounds (Arihant
+ * Arden's second change was divided by the current 54 lights where the 22.54
+ * was measured on 44). `keptLikeInCount`: kept lights of the counted kind that
+ * the count includes; they are taken off both counts.
+ */
+export function rescaledBaselineFor(input: {
+  commissionedBaseline: number;
+  commissionedLightCount: number;
+  newLightCount: number;
+  keptKwh?: number;
+  keptLikeInCount?: number;
+}): number {
+  const kept = input.keptKwh ?? 0;
+  const k = input.keptLikeInCount ?? 0;
+  const counted0 = input.commissionedLightCount - k;
+  const counted = input.newLightCount - k;
+  if (counted0 <= 0) return rescaleBaseline(input.commissionedBaseline, input.commissionedLightCount, input.newLightCount);
+  return ((input.commissionedBaseline - kept) / counted0) * Math.max(0, counted) + kept;
+}
+
 export type RescaleRefusal =
   | "no-baseline"
   | "unverified"

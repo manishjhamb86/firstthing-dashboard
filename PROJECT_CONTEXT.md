@@ -10330,3 +10330,10 @@ scan is enough as the stored challan, and the out-of-State stock question (see t
 - **Light counts.** Both reports now say "44 lights replaced (53 on the circuit, 9 kept)" where they said "53 demo lights stand in for 750" (the society figure was always extrapolated from the 44).
 
 **Savings percentages show two decimals everywhere** (the user's rule): admin, portal, reports (`pct()` in `report-format.tsx`), emails, alerts and the public page. Load-test, variance, fault-rate and pump figures keep their own precision.
+
+**Light-count changes scale only the counted lights (2026-12-09, the user's formula).** `rescaledBaselineFor` (`benchmark-rescale.ts`, tested) and `rescale-basis.ts`: `((commissioned baseline − kept fittings' draw) ÷ commissioned lights × new lights) + kept draw`, always from the commissioned baseline and the count it was measured on. Arihant Arden's 9 ramp lights (1.30 kWh/day) are no longer scaled with the tubes, and a later change is no longer divided by the current count instead of the commissioned one (the old second entry read 22.54 ÷ 54 × 51). Recording, correcting and the form's preview all use it. `scripts/fix-rescale-kept-draw.ts` recomputes the entries already on record. The production dry run lists 7 entries:
+- Arihant Arden: 27.66 → 27.37 and 21.29 → 25.92;
+- Gateway Towers: 20.65 → 25.57 (the same chaining bug);
+- four more, by hundredths.
+
+The production run is still waiting on the user's go-ahead.

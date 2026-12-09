@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { recordLightCountChange } from "./rescale-actions";
 import { Card, ErrorText, Field } from "@/components/ui";
-import { rescaleBaseline } from "@/lib/benchmark-rescale";
+import { rescaledBaselineFor } from "@/lib/benchmark-rescale";
+import type { RescaleBasis } from "@/lib/rescale-basis";
 // HoursInput shares the same 24/12/custom preset picker the load-inventory
 // panel's own add-line form uses — reused, not reimplemented.
 import { HoursInput, type CatalogOption } from "./load-inventory-panel";
@@ -18,7 +19,11 @@ export function RescaleForm({
   effectiveBaseline,
   wattage,
   catalog,
+  basis,
 }: {
+  /** What a change is scaled from — the commissioned baseline, its own light
+   *  count and the kept fittings' draw (2026-12-09). */
+  basis: RescaleBasis;
   circuitId: string;
   currentLightCount: number;
   effectiveBaseline: number;
@@ -53,7 +58,7 @@ export function RescaleForm({
   const parsed = Number(newLightCount);
   const preview =
     Number.isInteger(parsed) && parsed > 0 && parsed !== currentLightCount
-      ? rescaleBaseline(effectiveBaseline, currentLightCount, parsed)
+      ? rescaledBaselineFor({ ...basis, newLightCount: parsed })
       : null;
   const backdated = effectiveDate < todayISO();
 
@@ -150,7 +155,9 @@ export function RescaleForm({
           <span className="num font-semibold">{preview.toFixed(2)}</span> kWh/day
           <span className="text-xs">
             {" "}
-            ({effectiveBaseline.toFixed(2)} ÷ {currentLightCount} × {parsed})
+            {basis.keptKwh > 0
+              ? `((${basis.commissionedBaseline.toFixed(2)} − ${basis.keptKwh.toFixed(2)} kept) ÷ ${basis.commissionedLightCount - basis.keptLikeInCount} × ${parsed - basis.keptLikeInCount}) + ${basis.keptKwh.toFixed(2)}`
+              : `(${basis.commissionedBaseline.toFixed(2)} ÷ ${basis.commissionedLightCount} × ${parsed})`}
           </span>
         </div>
       )}

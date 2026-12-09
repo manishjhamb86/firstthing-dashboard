@@ -277,3 +277,21 @@ describe("a correction that changes nothing", () => {
     ).toBe("same-count");
   });
 });
+
+describe("rescaledBaselineFor — kept fittings stay as they were (2026-12-09)", () => {
+  it("Arihant Arden: 9 ramp lights (1.30 kWh/day) kept, 44 tubes → 54 and → 51", async () => {
+    const { rescaledBaselineFor } = await import("@/lib/benchmark-rescale");
+    expect(rescaledBaselineFor({ commissionedBaseline: 22.54, commissionedLightCount: 44, newLightCount: 54, keptKwh: 1.3 })).toBeCloseTo(27.37, 2);
+    expect(rescaledBaselineFor({ commissionedBaseline: 22.54, commissionedLightCount: 44, newLightCount: 51, keptKwh: 1.3 })).toBeCloseTo(25.92, 2);
+  });
+  it("with nothing kept it is the plain proportion from the commissioned figures", async () => {
+    const { rescaledBaselineFor } = await import("@/lib/benchmark-rescale");
+    expect(rescaledBaselineFor({ commissionedBaseline: 100, commissionedLightCount: 50, newLightCount: 54 })).toBe(108);
+  });
+  it("kept lights of the counted kind come off both counts", async () => {
+    const { rescaledBaselineFor } = await import("@/lib/benchmark-rescale");
+    // 63 counted, 8 kept drawing 3.64 of 28.66; 55 replaced → 60 replaced (68 counted)
+    const b = rescaledBaselineFor({ commissionedBaseline: 28.66, commissionedLightCount: 63, newLightCount: 68, keptKwh: 3.64, keptLikeInCount: 8 });
+    expect(b).toBeCloseTo(((28.66 - 3.64) / 55) * 60 + 3.64, 6);
+  });
+});

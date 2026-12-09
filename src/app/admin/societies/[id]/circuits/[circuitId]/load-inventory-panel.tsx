@@ -8,6 +8,7 @@ import {
   addCircuitDevice,
   addLockedDeviceLine,
   correctLockedCount,
+  correctLockedLoad,
   correctLockedDeviceType,
   removeCircuitDevice,
   splitLockedDeviceLine,
@@ -421,6 +422,7 @@ function LineRow({
         <td>
           <span className="inline-flex flex-wrap gap-2">
             <CorrectCount line={line} />
+            <CorrectLoad line={line} />
             <CorrectDeviceType line={line} catalog={catalog} />
             {/* Only offered on a line not already split, and not yet
                 recorded against — the same two conditions splitLockedDeviceLine
@@ -929,6 +931,81 @@ function CorrectCount({ line }: { line: InventoryLine }) {
           </Field>
           <Field label="What was wrong" htmlFor={`cr-${line.id}`}>
             <input id={`cr-${line.id}`} value={reason} onChange={(e) => setReason(e.target.value)} disabled={pending} className="field" placeholder="e.g. 63 typed instead of 55" />
+          </Field>
+          {error && <ErrorText>{error}</ErrorText>}
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+/**
+ * Watts or hours typed wrong on a locked line (2026-12-09). Corrects every
+ * day; a fitting that really changed on a date is "Record a change" instead.
+ */
+function CorrectLoad({ line }: { line: InventoryLine }) {
+  const [open, setOpen] = useState(false);
+  const [wattage, setWattage] = useState(String(line.wattage));
+  const [hours, setHours] = useState(String(line.hoursPerDay));
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [pending, start] = useTransition();
+  const after = (line.count * (Number(wattage) || 0) * (Number(hours) || 0)) / 1000;
+  function save() {
+    start(async () => {
+      const r = await correctLockedLoad({ lineId: line.id, wattage: Number(wattage), hoursPerDay: Number(hours), reason });
+      if ("error" in r) setError(r.error);
+      else {
+        setError(undefined);
+        setOpen(false);
+      }
+    });
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-ghost text-xs"
+        onClick={() => {
+          setWattage(String(line.wattage));
+          setHours(String(line.hoursPerDay));
+          setReason("");
+          setError(undefined);
+          setOpen(true);
+        }}
+      >
+        Correct watts / hours
+      </button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Correct watts / hours — ${line.deviceTypeName}`}
+        description="For a figure that was wrong from the start: it corrects every day, the demo's own figures included. If the fittings really changed on a date, use Record a change instead — that keeps the old figures for the days before it."
+        footer={
+          <>
+            <button type="button" onClick={save} disabled={pending || reason.trim() === ""} className="btn-primary">
+              {pending ? "Saving…" : "Save the correction"}
+            </button>
+            <button type="button" onClick={() => setOpen(false)} disabled={pending} className="btn-ghost">
+              Cancel
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Watts each" htmlFor={`clw-${line.id}`}>
+              <input id={`clw-${line.id}`} type="number" min={1} step="any" value={wattage} onChange={(e) => setWattage(e.target.value)} disabled={pending} className="field" />
+            </Field>
+            <Field label="Hours a day" htmlFor={`clh-${line.id}`}>
+              <input id={`clh-${line.id}`} type="number" min={1} max={24} step="any" value={hours} onChange={(e) => setHours(e.target.value)} disabled={pending} className="field" />
+            </Field>
+          </div>
+          <p className="text-sm text-[var(--text-muted)]">
+            On record: {line.count} × {line.wattage} W × {line.hoursPerDay} h = {lineKwh(line).toFixed(2)} kWh/day. Corrected: {after.toFixed(2)} kWh/day.
+          </p>
+          <Field label="What was wrong" htmlFor={`clr-${line.id}`}>
+            <input id={`clr-${line.id}`} value={reason} onChange={(e) => setReason(e.target.value)} disabled={pending} className="field" placeholder="e.g. Ramp lights run 24 hours, not 12" />
           </Field>
           {error && <ErrorText>{error}</ErrorText>}
         </div>

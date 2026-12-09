@@ -10365,3 +10365,9 @@ required. Load inventory → kept line → **Record a change** / **Void** (opera
 log; figures resync and published months re-derive from the change's month. `describeExclusion` explains each
 change ("From 01-Dec-2026 the kept Ramp light 12W are 5 × 24 W for 12 h = 1.44 kWh/day, in place of …").
 Verified 10/10 in a browser on dev (fixture demo removed afterwards).
+
+**Same day — "Correct watts / hours" on a locked line (user-caught: Arihant Arden's kept ramp lights run 24 h,
+not 12).** A figure wrong from the start is a correction, not a dated change: `correctLockedLoad` (operations
+lead, reason required, change log per field, the same demo-lock rule as Correct count) rewrites the line's watts
+and hours for every day, resyncs the figures and re-derives published months from the replacement month. "Record
+a change" stays for fittings that really changed on a date. Verified on dev (preview 2.59 kWh/day, saved, logged).

@@ -16,6 +16,7 @@ import { planCountCorrection } from "@/lib/count-correction";
 import { resyncCircuitFigures } from "@/lib/circuit-figures";
 import { demoCountFeedsTotal, representedCountAfterDemoCorrection } from "@/lib/light-population";
 import { validateDeviceLine } from "@/lib/circuit-load";
+import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
 
 type Outcome = { error: string } | { ok: true };
 
@@ -373,6 +374,95 @@ export async function correctLockedDeviceType(input: { lineId: string; deviceTyp
   });
   logger.info("inventory.device_type_corrected", { actorId: admin.id, circuitId: circuit.id, lineId: input.lineId, from: line.deviceTypeId, to: input.deviceTypeId, reason });
   revalidatePath(circuitPath(circuit.societyId, circuit.id));
+  return { ok: true };
+}
+
+/**
+ * Correct a locked line's watts or hours a day (2026-12-09, user-caught:
+ * Arihant Arden's 9 kept ramp lights run 24 hours, not the 12 recorded).
+ * For a figure that was WRONG FROM THE START — it moves every day, the demo's
+ * own figures included. A fitting that really changed on a date is a kept
+ * fitting change (kept-change-actions.ts), which leaves earlier days alone.
+ * Same gate and demo-lock shape as `correctLockedCount`.
+ */
+export async function correctLockedLoad(input: { lineId: string; wattage: number; hoursPerDay: number; reason: string }): Promise<Outcome> {
+  const admin = await resolveAdmin();
+  if (!admin) return { error: "Your session is no longer valid. Sign in again." };
+  const p = admin.permissions as string[];
+  if (!(p.includes("manage_survey") && p.includes("manage_pipeline"))) {
+    logger.warn("inventory.load_correction_refused", { actorId: admin.id, lineId: input.lineId, reason: "not_ops" });
+    return { error: "Correcting a locked line's watts or hours is an operations lead action." };
+  }
+  const reason = input.reason?.trim() ?? "";
+  if (!reason) return { error: "Say what was wrong — a correction with no stated reason cannot be reviewed later." };
+  if (!(input.wattage > 0 && input.wattage <= 1000)) return { error: "Watts each must be between 1 and 1000." };
+  if (!(input.hoursPerDay > 0 && input.hoursPerDay <= 24)) return { error: "Hours a day must be between 0 and 24." };
+
+  const line = await db.circuitDevice.findUnique({ where: { id: input.lineId }, select: { id: true, circuitId: true, wattage: true, hoursPerDay: true } });
+  if (!line) return { error: "That inventory line is no longer on record." };
+  if (line.wattage === input.wattage && line.hoursPerDay === input.hoursPerDay) return { error: "Those are already this line's watts and hours." };
+  const circuit = await db.circuit.findUnique({
+    where: { id: line.circuitId },
+    select: {
+      id: true,
+      societyId: true,
+      voidedAt: true,
+      siteSurvey: { select: { pipelineId: true } },
+      demos: { where: { voidedAt: null, rejected: false }, select: { id: true, sequence: true, unlockedUntil: true, lightReplacementDate: true } },
+    },
+  });
+  if (!circuit || circuit.voidedAt) return { error: "That circuit no longer exists." };
+
+  const pipelineId = circuit.siteSurvey?.pipelineId;
+  const demoMode = await isDemoMode();
+  if (pipelineId && !demoMode && circuit.demos.length > 0) {
+    const shared = new Set(
+      (await db.demoReport.findMany({ where: { pipelineId, status: "shared" }, select: { demoIds: true } })).flatMap((r) => r.demoIds),
+    );
+    const locked = circuit.demos.filter(
+      (d) => !demoLockState({ sharedInReport: shared.has(d.id), unlockedUntil: d.unlockedUntil, demoMode, now: new Date() }).editable,
+    );
+    if (locked.length > 0) {
+      logger.warn("inventory.load_correction_refused", { actorId: admin.id, lineId: input.lineId, reason: "demo_locked" });
+      return {
+        error: `Demo ${locked.map((d) => d.sequence).join(", ")} is in a report shared with the society, and this changes what they were shown — unlock it for correction first.`,
+      };
+    }
+  }
+
+  await db.$transaction(async (tx) => {
+    await tx.circuitDevice.update({ where: { id: line.id }, data: { wattage: input.wattage, hoursPerDay: input.hoursPerDay } });
+    if (line.wattage !== input.wattage) {
+      await logChange(tx, { entity: "circuit_device", entityId: line.id, kind: "edit", field: "wattage", circuitId: circuit.id, oldValue: line.wattage, newValue: input.wattage, reason, actorId: admin.id });
+    }
+    if (line.hoursPerDay !== input.hoursPerDay) {
+      await logChange(tx, { entity: "circuit_device", entityId: line.id, kind: "edit", field: "hoursPerDay", circuitId: circuit.id, oldValue: line.hoursPerDay, newValue: input.hoursPerDay, reason, actorId: admin.id });
+    }
+    await resyncCircuitFigures(tx, circuit.id, admin.id);
+  });
+  logger.info("inventory.load_corrected", {
+    actorId: admin.id,
+    circuitId: circuit.id,
+    lineId: line.id,
+    from: `${line.wattage} W × ${line.hoursPerDay} h`,
+    to: `${input.wattage} W × ${input.hoursPerDay} h`,
+    reason,
+  });
+  // Every saving since the lights were replaced reads this line — re-derive
+  // the society's published months from the replacement month.
+  const first = circuit.demos
+    .map((d) => d.lightReplacementDate)
+    .filter((d): d is Date => d !== null)
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  if (first) {
+    try {
+      await rederiveInvoiceMonthsAfterRescale(circuit.id, first.toISOString().slice(0, 7), admin.id);
+    } catch (err) {
+      logger.warn("billing.rederive_after_load_correction_failed", { circuitId: circuit.id, error: String(err) });
+    }
+  }
+  revalidatePath(circuitPath(circuit.societyId, circuit.id));
+  revalidatePath("/portal");
   return { ok: true };
 }
 

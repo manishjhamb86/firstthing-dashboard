@@ -3,7 +3,7 @@ import { formatDate } from "@/lib/format-date";
 import { duesSettings, loadSocietyDues } from "@/lib/dues-loader";
 import { loadShowcaseAdmin } from "@/lib/star-showcase-loader";
 import { db } from "@/lib/db";
-import { loadRescaleMismatches } from "@/lib/rescale-mismatch";
+import { loadDemoSavingsMismatches, loadRescaleMismatches } from "@/lib/rescale-mismatch";
 import { circuitName } from "@/lib/meter-view";
 import { isCircuitInactive } from "@/lib/circuit-standing";
 import {
@@ -760,14 +760,14 @@ const openShowcaseNotifications = cache(async (): Promise<Notification[]> => {
  * row; it disappears by itself when the last entry matches.
  */
 const openRescaleRecomputeNotifications = cache(async (): Promise<Notification[]> => {
-  const rows = await loadRescaleMismatches();
-  if (rows.length === 0) return [];
-  const societies = [...new Set(rows.map((r) => r.societyName))];
+  const [rows, demoRows] = await Promise.all([loadRescaleMismatches(), loadDemoSavingsMismatches()]);
+  if (rows.length + demoRows.length === 0) return [];
+  const societies = [...new Set([...rows, ...demoRows].map((r) => r.societyName))];
   return [
     {
       id: "rescale-recompute",
       kind: "rescale_recompute",
-      message: `${rows.length} light-count change${rows.length === 1 ? "" : "s"} still carry the old baseline: ${societies.join(", ")}.`,
+      message: `${[rows.length > 0 && `${rows.length} light-count change${rows.length === 1 ? "" : "s"}`, demoRows.length > 0 && `${demoRows.length} demo figure${demoRows.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ")} still carry the old calculation: ${societies.join(", ")}.`,
       openedAt: new Date("2026-12-09T00:00:00Z").toISOString(),
       closedAt: null,
       closedReason: null,

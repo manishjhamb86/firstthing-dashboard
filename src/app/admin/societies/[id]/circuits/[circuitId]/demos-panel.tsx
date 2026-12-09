@@ -42,6 +42,7 @@ export function DemosPanel({
   meteredLightCount,
   overridePct,
   overrideReason,
+  overrideAt,
   canStart,
   canDecide,
   maxDemos,
@@ -61,6 +62,8 @@ export function DemosPanel({
   meteredLightCount: number;
   overridePct: number | null;
   overrideReason: string | null;
+  /** When the reason was written (DD-Mon-YYYY) — it describes the demos of that day. */
+  overrideAt?: string | null;
   canStart: boolean;
   canDecide: boolean;
   maxDemos: number;
@@ -340,7 +343,12 @@ export function DemosPanel({
                       <> The demos on record now measure <span className="num">{measuredNow.toFixed(2)}%</span>
                         {hasExclusion(exclusion) ? " on the replaced lights" : ""}.</>
                     )}
-                    {overrideReason && <span className="block text-xs mt-0.5">Reason recorded with the override: {overrideReason}</span>}
+                    {overrideReason && (
+                      <span className="block text-xs mt-0.5">
+                        Note written when the benchmark was agreed{overrideAt ? ` (${overrideAt})` : ""} — its figures are the demos as worked out on that day, not
+                        today&apos;s: {overrideReason}
+                      </span>
+                    )}
                   </>
                 ) : (
                   "Not overridden — the benchmark is what the demos measured."

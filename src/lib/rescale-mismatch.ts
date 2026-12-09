@@ -9,6 +9,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { rescaledBaselineFor } from "@/lib/benchmark-rescale";
 import { rescaleBasisOf, type RescaleBasis } from "@/lib/rescale-basis";
+import { exclusionFromDevices, savingsFromPrinted } from "@/lib/circuit-load";
 
 export type RescaleMismatch = {
   eventId: string;
@@ -65,4 +66,45 @@ export const loadRescaleMismatches = cache(async (): Promise<RescaleMismatch[]> 
     }
   }
   return out.sort((a, b) => a.societyName.localeCompare(b.societyName) || a.effectiveDate.getTime() - b.effectiveDate.getTime());
+});
+
+export type DemoSavingsMismatch = {
+  circuitId: string;
+  societyId: string;
+  societyName: string;
+  circuitName: string;
+  demoSequence: number;
+  stored: number;
+  expected: number;
+};
+
+/** Demos whose stored saved % was worked out before the printed-figure rule
+ *  (2026-12-09). Recomputing the circuit's figures fixes them. */
+export const loadDemoSavingsMismatches = cache(async (): Promise<DemoSavingsMismatch[]> => {
+  const demos = await db.circuitDemo.findMany({
+    where: { voidedAt: null, rejected: false, savingsPct: { not: null }, preInstallBaseline: { not: null }, postInstallAverage: { not: null }, circuit: { voidedAt: null } },
+    select: {
+      sequence: true,
+      savingsPct: true,
+      preInstallBaseline: true,
+      postInstallAverage: true,
+      circuit: { select: { id: true, name: true, societyId: true, society: { select: { name: true } }, devices: true } },
+    },
+  });
+  const out: DemoSavingsMismatch[] = [];
+  for (const d of demos) {
+    const ex = d.circuit.devices.length > 0 ? exclusionFromDevices(d.circuit.devices) : undefined;
+    const expected = savingsFromPrinted(d.preInstallBaseline!, d.postInstallAverage!, ex);
+    if (expected === null || Math.abs(expected - d.savingsPct!) < TOLERANCE) continue;
+    out.push({
+      circuitId: d.circuit.id,
+      societyId: d.circuit.societyId,
+      societyName: d.circuit.society.name,
+      circuitName: d.circuit.name,
+      demoSequence: d.sequence,
+      stored: d.savingsPct!,
+      expected,
+    });
+  }
+  return out.sort((a, b) => a.societyName.localeCompare(b.societyName));
 });

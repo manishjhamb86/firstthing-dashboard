@@ -3,7 +3,7 @@ import { requireAdminPage } from "@/lib/admin-permissions";
 import { Card, PageHeader } from "@/components/ui";
 import { formatDate } from "@/lib/format-date";
 import { isSuperAdmin } from "@/lib/super-admin";
-import { loadRescaleMismatches } from "@/lib/rescale-mismatch";
+import { loadDemoSavingsMismatches, loadRescaleMismatches } from "@/lib/rescale-mismatch";
 import { ApplyRecomputeButton } from "./apply-button";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export const metadata = { title: "Light-count figures to recompute" };
 export default async function RescaleCheckPage() {
   const session = await requireAdminPage();
   const canApply = isSuperAdmin(session.user.email ?? "");
-  const rows = await loadRescaleMismatches();
+  const [rows, demoRows] = await Promise.all([loadRescaleMismatches(), loadDemoSavingsMismatches()]);
   const societies = new Set(rows.map((r) => r.societyId)).size;
 
   return (
@@ -28,8 +28,10 @@ export default async function RescaleCheckPage() {
         subtitle="Each light-count change is now worked out as ((commissioned baseline − kept fittings' draw) ÷ commissioned lights × new lights) + kept draw. These entries were stored before that and still carry the old figure."
       />
       <Card className="p-5">
-        {rows.length === 0 ? (
-          <p className="text-[var(--ok-fg)]">Every light-count change matches the formula. Nothing left to fix.</p>
+        {rows.length === 0 && demoRows.length === 0 ? (
+          <p className="text-[var(--ok-fg)]">Every light-count change and demo figure matches the shared calculations. Nothing left to fix.</p>
+        ) : rows.length === 0 ? (
+          <p>Every light-count change matches. {demoRows.length} demo figure{demoRows.length === 1 ? "" : "s"} below still to recompute.</p>
         ) : (
           <p>
             <b>
@@ -40,6 +42,48 @@ export default async function RescaleCheckPage() {
           </p>
         )}
       </Card>
+      {demoRows.length > 0 && (
+        <Card>
+          <div className="p-4 sm:px-5">
+            <h2 className="text-[15px] font-semibold">Demo savings worked out before the printed-figure rule</h2>
+            <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
+              A demo&apos;s saved % is now worked from its printed before, after and kept figures: (22.54 − 8.92) ÷ (22.54 − 1.30) = 64.12%. These demos still hold the
+              older figure. Recomputing updates the circuit&apos;s demo figures; an agreed benchmark is not changed.
+            </p>
+          </div>
+          <div className="relative overflow-x-auto">
+            <table className="tbl min-w-[720px]">
+              <thead>
+                <tr>
+                  <th>Society · circuit</th>
+                  <th>Demo</th>
+                  <th className="text-right">Stored</th>
+                  <th className="text-right">Should be</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {demoRows.map((r) => (
+                  <tr key={`${r.circuitId}-${r.demoSequence}`} style={{ background: "var(--warn-bg)" }}>
+                    <td>
+                      <Link href={`/admin/societies/${r.societyId}/circuits/${r.circuitId}`} className="font-semibold">
+                        {r.societyName}
+                      </Link>
+                      <div className="text-[12.5px] text-[var(--text-subtle)]">{r.circuitName}</div>
+                    </td>
+                    <td>Demo {r.demoSequence}</td>
+                    <td className="num text-right">{r.stored.toFixed(2)}%</td>
+                    <td className="num text-right font-semibold">{r.expected.toFixed(2)}%</td>
+                    <td className="text-right">
+                      {canApply ? <ApplyRecomputeButton circuitId={r.circuitId} /> : <span className="text-[12.5px] text-[var(--text-subtle)]">Main admin applies</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
       {rows.length > 0 && (
         <Card>
           <div className="relative overflow-x-auto">

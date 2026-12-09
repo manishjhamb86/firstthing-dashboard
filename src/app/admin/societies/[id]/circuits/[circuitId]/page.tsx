@@ -576,6 +576,7 @@ export default async function CircuitDetailPage({
         meteredLightCount={circuit.meteredLightCount}
         overridePct={circuit.benchmarkOverridePct}
         overrideReason={circuit.benchmarkOverrideReason}
+        overrideAt={circuit.benchmarkOverrideAt ? formatDate(circuit.benchmarkOverrideAt) : null}
         canStart={canEdit && !circuit.voidedAt && eligible}
         canDecide={canOverride && !circuit.voidedAt}
         canChangeLights={!circuit.voidedAt && ((demoMode && canEdit) || (canOverride && liveCorrectionAllowed))}

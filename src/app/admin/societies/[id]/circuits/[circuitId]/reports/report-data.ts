@@ -3,6 +3,8 @@
 // record, so the paper and the database can never disagree — the same
 // property the agreement print route (FEAT-029) was built on.
 
+import { rescaleBasisOf } from "@/lib/rescale-basis";
+import { rescaledBaselineFor } from "@/lib/benchmark-rescale";
 import { db } from "@/lib/db";
 import { termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
 import { baselineLightCount } from "@/lib/circuit-demos";
@@ -460,7 +462,13 @@ export async function buildMonthlyTrace(
       .filter((d) => !d.voidedAt)
       .map((d) => ({ sequence: d.sequence, lights: d.meteredLightCount, preAverage: d.preInstallBaseline, postAverage: d.postInstallAverage, savingsPct: d.savingsPct, rejected: d.rejected })),
     inventory: report.inventory.map((l) => ({ name: l.name, count: l.count, wattage: l.wattage, hoursPerDay: l.hoursPerDay, excluded: l.excluded })),
-    rescales: c.rescaleEvents.filter((e) => !e.voidedAt && e.effectiveDate.getTime() <= monthEnd.getTime()),
+    rescales: (() => {
+      const basis = rescaleBasisOf(c);
+      return c.rescaleEvents
+        .filter((e) => !e.voidedAt && e.effectiveDate.getTime() <= monthEnd.getTime())
+        .map((e) => ({ ...e, expected: c.preInstallBaseline == null ? undefined : rescaledBaselineFor({ ...basis, newLightCount: e.newLightCount }) }));
+    })(),
+    demoExclusion: report.exclusion,
     commissionedLights: commissionedLightCount(c.meteredLightCount, c.rescaleEvents),
     lightsAtMonthEnd: lightCountAt(c, monthEnd),
     baselineAt: (d) => savingsBaselineAt(c, d),

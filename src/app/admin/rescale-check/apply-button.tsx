@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { applyRescaleRecompute } from "@/app/admin/societies/[id]/circuits/[circuitId]/rescale-actions";
+import { applyDemoSavingsRecompute, applyRescaleRecompute } from "@/app/admin/societies/[id]/circuits/[circuitId]/rescale-actions";
 
-export function ApplyRecomputeButton({ eventId }: { eventId: string }) {
+export function ApplyRecomputeButton({ eventId, circuitId }: { eventId?: string; circuitId?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -17,7 +17,7 @@ export function ApplyRecomputeButton({ eventId }: { eventId: string }) {
         onClick={() =>
           start(async () => {
             try {
-              const r = await applyRescaleRecompute(eventId);
+              const r = eventId ? await applyRescaleRecompute(eventId) : await applyDemoSavingsRecompute(circuitId!);
               setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.message ?? "Applied." });
               if (!r.error) router.refresh();
             } catch {

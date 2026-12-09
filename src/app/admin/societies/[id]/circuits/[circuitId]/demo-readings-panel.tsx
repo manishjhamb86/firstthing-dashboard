@@ -197,7 +197,7 @@ export function DemoReadingsPanel({
                 <>
                   {" "}
                   · saving{" "}
-                  <span className="num">{savingsPct(baseline, average, exclusion)?.toFixed(1) ?? "—"}%</span>
+                  <span className="num">{savingsPct(baseline, average, exclusion)?.toFixed(2) ?? "—"}%</span>
                   {hasExclusion(exclusion) ? " on the replaced lights" : ""}
                 </>
               )}

@@ -22,6 +22,8 @@ import {
   type Exclusion,
 } from "./circuit-load";
 import { SAVINGS_AGAINST_META, type SavingsAgainst } from "./savings-baseline";
+import { savingsFromPrinted } from "./circuit-load";
+import { formatDate } from "./format-date";
 
 export type TraceRow = {
   label: string;
@@ -110,7 +112,10 @@ export type TraceInput = {
   agreement?: { kwhPerDay: number; lights: number; basis: string | null } | null;
   demos: { sequence: number; lights: number; preAverage: number | null; postAverage: number | null; savingsPct: number | null; rejected: boolean }[];
   inventory: { name: string; count: number; wattage: number; hoursPerDay: number; excluded: boolean }[];
-  rescales: { effectiveDate: Date; previousLightCount: number; newLightCount: number; previousBaseline: number; rescaledBaseline: number }[];
+  /** `expected`: what the shared rescale formula gives for this entry — shown beside a stored figure still waiting to be fixed. */
+  rescales: { effectiveDate: Date; previousLightCount: number; newLightCount: number; previousBaseline: number; rescaledBaseline: number; expected?: number }[];
+  /** What stayed on the circuit at the demo, for each demo's own saving (the shared saving function). */
+  demoExclusion?: Exclusion;
   commissionedLights: number;
   lightsAtMonthEnd: number;
   /** The baseline in force on a day, under the circuit's own basis — `savingsBaselineAt` bound to the circuit. */
@@ -152,7 +157,6 @@ const f2 = (n: number | null | undefined) => (n === null || n === undefined || !
 const f1 = (n: number) => n.toFixed(1);
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (n: number) => n.toLocaleString("en-IN");
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 const AGREEMENT_BASIS: Record<string, string> = {
   agreement: "figure stated in the signed agreement",
@@ -214,7 +218,12 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
       originRows.push({
         label: `Demo ${d.sequence}${d.rejected ? " (rejected — not counted)" : ""}`,
         value: d.preAverage === null ? "—" : `${f2(d.preAverage)} kWh/day`,
-        note: `${num(d.lights)} lights${d.postAverage !== null ? ` · after the replacement ${f2(d.postAverage)} kWh/day` : ""}${d.savingsPct !== null ? ` · saved ${f1(d.savingsPct)}%` : ""}`,
+        note: `${num(d.lights)} lights${d.postAverage !== null ? ` · after the replacement ${f2(d.postAverage)} kWh/day` : ""}${(() => {
+          // Worked out with the shared saving function, never the figure
+          // stored when the demo was accepted (2026-12-09).
+          const pct = d.preAverage !== null && d.postAverage !== null ? savingsFromPrinted(d.preAverage, d.postAverage, i.demoExclusion ?? i.exclusion) : d.savingsPct;
+          return pct !== null ? ` · saved ${f2(pct)}%` : "";
+        })()}`,
       });
     }
     originFormula = `Benchmark consumption = the accepted demos' pre-installation average = ${f2(i.benchmarkKwh)} kWh/day`;
@@ -245,9 +254,16 @@ export function buildSavingsTrace(i: TraceInput): SavingsTrace {
   if (live.length > 0) {
     for (const r of live) {
       originRows.push({
-        label: `Light-count change · ${iso(r.effectiveDate)}`,
+        label: `Light-count change · ${formatDate(r.effectiveDate)}`,
         value: `${num(r.previousLightCount)} → ${num(r.newLightCount)} lights`,
-        note: i.basis === "benchmark" ? `baseline ${f2(r.previousBaseline)} → ${f2(r.rescaledBaseline)} kWh/day` : `the ${i.basis === "agreement" ? "agreement" : "theoretical"} figure is rescaled by the same ratio`,
+        note:
+          i.basis === "benchmark"
+            ? `baseline ${f2(r.rescaledBaseline)} kWh/day${
+                r.expected !== undefined && Math.abs(r.expected - r.rescaledBaseline) >= 0.005
+                  ? ` stored — the formula gives ${f2(r.expected)}; apply it on Lighting → Light-count fixes`
+                  : ""
+              }`
+            : `the ${i.basis === "agreement" ? "agreement" : "theoretical"} figure is rescaled by the same ratio`,
       });
     }
   }

@@ -589,3 +589,22 @@ export async function applyRescaleRecompute(eventId: string): Promise<{ error?: 
   revalidatePath(`/admin/societies/${event.circuit.societyId}/circuits/${event.circuitId}`);
   return { message: `${event.rescaledBaseline.toFixed(2)} → ${expected.toFixed(2)} kWh/day. Published months from ${event.effectiveDate.toISOString().slice(0, 7)} on were re-worked.` };
 }
+
+/** Recompute a circuit's demo figures with the shared saving function (2026-12-09). */
+export async function applyDemoSavingsRecompute(circuitId: string): Promise<{ error?: string; message?: string }> {
+  const gate = await requireRescaleOps();
+  if ("error" in gate) return gate;
+  if (!isSuperAdmin(gate.actorEmail)) {
+    logger.warn("circuit.demo_recompute_refused", { actorId: gate.actorId, circuitId, reason: "not_main_admin" });
+    return { error: "Recomputing demo figures is for the main admin account." };
+  }
+  const c = await db.circuit.findUnique({ where: { id: circuitId }, select: { societyId: true } });
+  if (!c) return { error: "That circuit is not on record." };
+  await db.$transaction(async (tx) => {
+    await resyncCircuitFigures(tx, circuitId, gate.actorId);
+  });
+  logger.info("circuit.demo_savings_recomputed", { actorId: gate.actorId, circuitId });
+  revalidatePath("/admin/rescale-check");
+  revalidatePath(`/admin/societies/${c.societyId}/circuits/${circuitId}`);
+  return { message: "Recomputed." };
+}

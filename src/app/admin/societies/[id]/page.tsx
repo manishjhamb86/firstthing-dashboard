@@ -25,7 +25,7 @@ import { ResetPortalPasswordButton } from "./reset-portal-password-button";
 import { EnrollServiceLineButton } from "./enroll-service-line-form";
 import { requireAdminPage, resolveAdmin } from "@/lib/admin-permissions";
 import { isOperations } from "@/lib/admin-teams";
-import { formatDate, formatDateTime, formatInstant } from "@/lib/format-date";
+import { formatDate, formatDateTime, formatInstant, monthLabel } from "@/lib/format-date";
 import { monitoringStart } from "@/lib/monitoring";
 import { TankLevelBar } from "@/components/tank-visual";
 import { EditSocietyForm } from "./edit-society-form";
@@ -726,7 +726,9 @@ function toSharedItem(d: SocietyDocRow): SharedDocItem {
     // The tab is the month of the date shown, so a row never sits under a
     // month its own date contradicts (2026-11-28, user-caught).
     period: (d.date ?? d.period).slice(0, 7),
-    dateLabel: d.docType === "gatePass" ? formatDateTime(d.date) : formatDate(d.date),
+    // A document with no date of its own shows the month it is for (2026-12-10).
+    dateLabel: !d.date ? monthLabel(d.period) : d.docType === "gatePass" ? formatDateTime(d.date) : formatDate(d.date),
+    sortKey: d.date ?? `${d.period}-00`,
     title: d.title,
     detail: d.detail,
     typeLabel: SOCIETY_DOC_TYPES[d.docType]?.label ?? d.docType,

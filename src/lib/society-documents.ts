@@ -184,7 +184,7 @@ export async function societyDocuments(
       period: d.period,
       // The date the document itself carries, not when it was uploaded
       // (2026-12-10, user-caught: every old record read its bulk-upload day).
-      date: documentOwnDate(d).toISOString(),
+      date: documentOwnDate(d)?.toISOString() ?? null,
       title: d.fileName,
       detail: `${d.issuedAt ? `dated ${formatDateTime(d.issuedAt)} · ` : ""}uploaded ${formatDate(d.uploadedAt)} · ${kb(d.byteSize)}${d.version > 1 ? ` · v${d.version}` : ""}${
         !opts.forSociety && needsReview(d.docType) && !d.reviewedAt ? " · not reviewed — hidden from the society" : ""
@@ -274,8 +274,9 @@ export async function societyDocuments(
 /**
  * The date a filed document carries (2026-12-10, user-caught: every old record
  * showed its bulk-upload day). In order: the date confirmed on review, the
- * signing date of an agreement, a gate pass's own date and time, what AI read
- * from the document, and only when nothing else is known, when it was uploaded.
+ * signing date of an agreement, a gate pass's own date and time, and what AI
+ * read from the document. Null when none is known: the document is then placed
+ * by the month it is filed for (its period), never by its upload day.
  */
 export function documentOwnDate(d: {
   docType: string;
@@ -284,7 +285,7 @@ export function documentOwnDate(d: {
   issuedAt: Date | null;
   uploadedAt: Date;
   aiReading?: { status: string; documentDate: Date | null; signedOn: Date | null } | null;
-}): Date {
+}): Date | null {
   const ai = d.aiReading?.status === "ok" ? d.aiReading : null;
   const agreement = d.docType === "agreement";
   return (
@@ -293,6 +294,6 @@ export function documentOwnDate(d: {
     d.issuedAt ??
     (agreement ? ai?.signedOn : null) ??
     ai?.documentDate ??
-    d.uploadedAt
+    null
   );
 }

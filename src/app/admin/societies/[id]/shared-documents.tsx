@@ -12,6 +12,8 @@ export type SharedDocItem = {
   period: string;
   /** The document's own date, already formatted ("20-Nov-2026 15:40"). */
   dateLabel: string;
+  /** Orders rows within a month: the document's own date, else its month. */
+  sortKey?: string;
   title: string;
   detail: string;
   typeLabel: string;
@@ -41,7 +43,8 @@ export function SharedDocuments({
 }) {
   const months = [...new Set(rows.map((r) => r.period))].sort().reverse();
   const [month, setMonth] = useState(months[0] ?? "");
-  const shown = rows.filter((r) => r.period === month);
+  // Newest first by the document's own date — never by when it was uploaded (2026-12-10).
+  const shown = rows.filter((r) => r.period === month).sort((a, b) => ((b.sortKey ?? "") > (a.sortKey ?? "") ? 1 : (b.sortKey ?? "") < (a.sortKey ?? "") ? -1 : 0));
 
   return (
     <div className="mt-3 flex flex-col gap-3">

@@ -86,9 +86,14 @@ export default async function PortalDocumentsPage({
   const typesPresent = [...new Set([...(agreement ? ["agreement"] : []), ...rows.map((d) => d.docType)])];
   const shown = activeType ? rows.filter((d) => d.docType === activeType) : rows;
   const byPeriod = new Map<string, typeof rows>();
-  for (const d of [...shown].sort((a, b) => (a.period < b.period ? 1 : a.period > b.period ? -1 : 0))) {
-    if (!byPeriod.has(d.period)) byPeriod.set(d.period, []);
-    byPeriod.get(d.period)!.push(d);
+  // Grouped and ordered by the document's own date (its month when it has no
+  // date of its own), never by when it was uploaded — the same rule as the
+  // back office's tabs (2026-12-10, user-asked).
+  const keyOf = (d: (typeof rows)[number]) => d.date ?? `${d.period}-00`;
+  for (const d of [...shown].sort((a, b) => (keyOf(a) < keyOf(b) ? 1 : keyOf(a) > keyOf(b) ? -1 : 0))) {
+    const month = keyOf(d).slice(0, 7);
+    if (!byPeriod.has(month)) byPeriod.set(month, []);
+    byPeriod.get(month)!.push(d);
   }
 
   // Demo reports FirsThing has shared, and each demo's pre-/post-installation

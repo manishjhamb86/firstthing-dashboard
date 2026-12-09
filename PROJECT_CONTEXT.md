@@ -10428,3 +10428,6 @@ document (stamp paper, notary, attestation) with its words, and the stored notes
 27-Sep-2026, its bulk-upload day).** The society's documents list (back office and portal) dates each filed document
 by `documentOwnDate`: an agreement's signing date, the date confirmed on review, a gate pass's own date, what AI read,
 and only then the upload time. Upload times are never rewritten — the detail line still says "uploaded …".
+Same day, user-asked: the month tabs and the order within them follow the document's own date too, and a document
+with no date of its own (not yet reviewed or read) is placed and labelled by the month it is filed for — never by
+its upload day. Back office tabs and the portal's month groups use the same rule.

@@ -326,7 +326,7 @@ export function deriveInvoiceMonth(input: {
           exclusion: circuit.exclusion,
         });
         if (pct > SAVINGS_SUSPECT_ABOVE) {
-          fallbackReason = `Even the complete days show a ${pct.toFixed(1)}% saving — above the ${SAVINGS_SUSPECT_ABOVE}% bound a working meter can produce. Check the meter; the agreed figure is used.`;
+          fallbackReason = `Even the complete days show a ${pct.toFixed(2)}% saving — above the ${SAVINGS_SUSPECT_ABOVE}% bound a working meter can produce. Check the meter; the agreed figure is used.`;
         } else {
           measuredPct = pct;
         }

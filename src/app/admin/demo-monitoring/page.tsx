@@ -89,7 +89,7 @@ export default async function MonitoringDashboardPage() {
         requiredDays: REQUIRED_VALID_DAYS,
         progressLabel: null,
         today: null,
-        signal: `${r.measuredSavingsPct.toFixed(1)}% measured`,
+        signal: `${r.measuredSavingsPct.toFixed(2)}% measured`,
         signalTone: "bad" as const,
       };
     }),
@@ -114,7 +114,7 @@ export default async function MonitoringDashboardPage() {
           stageLabel: f.inBand ? "Demo complete" : "Complete · out of band",
           rank: 4,
           progressLabel: null,
-          signal: f.savingsPct !== null ? `${f.savingsPct.toFixed(1)}% measured` : "—",
+          signal: f.savingsPct !== null ? `${f.savingsPct.toFixed(2)}% measured` : "—",
           signalTone: f.inBand ? ("ok" as const) : ("warn" as const),
         };
       }
@@ -135,7 +135,7 @@ export default async function MonitoringDashboardPage() {
               ? "Not accepted yet"
               : "Awaiting readings"
           : projected !== null
-            ? `${projected.toFixed(1)}% so far`
+            ? `${projected.toFixed(2)}% so far`
             : "Awaiting readings",
         signalTone: onPre ? null : projected !== null ? (inBand ? ("ok" as const) : ("warn" as const)) : null,
       };

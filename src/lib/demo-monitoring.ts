@@ -85,7 +85,7 @@ export function judgePostInstallDay(dayKwh: number, baselineKwh: number, ex?: Ex
   return {
     anomalous: pct < DEMO_DAILY_SAVINGS_MIN_PCT || pct > DEMO_DAILY_SAVINGS_MAX_PCT,
     pct,
-    message: `Yesterday's post-install reading measured ${pct.toFixed(1)}% savings, outside the ${DEMO_DAILY_SAVINGS_MIN_PCT}–${DEMO_DAILY_SAVINGS_MAX_PCT}% range this daily watch expects.`,
+    message: `Yesterday's post-install reading measured ${pct.toFixed(2)}% savings, outside the ${DEMO_DAILY_SAVINGS_MIN_PCT}–${DEMO_DAILY_SAVINGS_MAX_PCT}% range this daily watch expects.`,
   };
 }
 

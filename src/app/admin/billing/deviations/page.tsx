@@ -136,7 +136,7 @@ export default async function DeviationsPage() {
                       {r.feeLine.measuredSavingsPct.toFixed(2)}%
                       <span className="text-[var(--text-subtle)]">
                         {" "}
-                        vs {r.feeLine.benchmarkSavingsPct.toFixed(0)}%
+                        vs {r.feeLine.benchmarkSavingsPct.toFixed(2)}%
                       </span>
                     </td>
                     <td className="hidden lg:table-cell">

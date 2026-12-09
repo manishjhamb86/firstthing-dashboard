@@ -2,7 +2,7 @@ import { describeLights } from "@/lib/light-population";
 import { ExclusionNote } from "@/components/exclusion-note";
 import { Letterhead } from "@/components/letterhead";
 import { formatDate, shortDate } from "@/lib/format-date";
-import { SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
+import { replacedLikeLights, SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
 import { BENCHMARK_MIN_PCT, BENCHMARK_MAX_PCT } from "@/lib/commissioning-anomaly";
 import { loadCircuitReport, summarize } from "./report-data";
 import { PrintButton } from "./report-shared";
@@ -19,7 +19,7 @@ type Report = NonNullable<Awaited<ReturnType<typeof loadCircuitReport>>>;
  * differs is only around it — where Back goes, and whether the back-office
  * investigate action is offered.
  */
-export function PostInstallDoc({ report, backHref }: { report: Report; backHref: string }) {
+export function PostInstallDoc({ report, backHref, embedded = false }: { report: Report; backHref: string; embedded?: boolean }) {
   const { circuit, society, preDays, demoPostDays: postDays, demoWindows, preAverage, preIncludedCount, demoBaseline: effBaselineNow, inventory, exclusion } = report;
   const replacedOn = report.demo?.lightReplacementDate;
   if (!replacedOn) return null; // no post phase yet — the report doesn't exist
@@ -57,12 +57,14 @@ export function PostInstallDoc({ report, backHref }: { report: Report; backHref:
             : `Outside the ${BENCHMARK_MIN_PCT}–${BENCHMARK_MAX_PCT}% band a valid benchmark must land in — routed to review rather than confirmed; no benchmark is written until that review resolves.`;
 
   return (
-    <div className="print-doc mx-auto max-w-[900px] p-4 sm:p-8">
-      <div className="no-print mb-5 flex flex-wrap items-center gap-3">
-        <BackButton fallbackHref={backHref} />
-        <div className="flex-1" />
-        <PrintButton />
-      </div>
+    <div className={embedded ? "print-doc" : "print-doc mx-auto max-w-[900px] p-4 sm:p-8"}>
+      {!embedded && (
+        <div className="no-print mb-5 flex flex-wrap items-center gap-3">
+          <BackButton fallbackHref={backHref} />
+          <div className="flex-1" />
+          <PrintButton />
+        </div>
+      )}
 
       <Letterhead>
       <article className="report-sheet">
@@ -78,7 +80,15 @@ export function PostInstallDoc({ report, backHref }: { report: Report; backHref:
               {society.location}
               <br />
               {circuit.name} circuit ·{" "}
-              {(report.demo?.meteredLightCount ?? circuit.meteredLightCount).toLocaleString("en-IN")} metered lights of{" "}
+              {(() => {
+                // Say how many were REPLACED when some stayed (2026-12-09): "53
+                // metered lights of 750 (… + 44 demo)" read as two different counts.
+                const onCircuit = report.demo?.meteredLightCount ?? circuit.meteredLightCount;
+                const replaced = exclusion ? replacedLikeLights(exclusion) : onCircuit;
+                return replaced < onCircuit
+                  ? `${replaced.toLocaleString("en-IN")} lights replaced (${onCircuit.toLocaleString("en-IN")} on the circuit, ${(onCircuit - replaced).toLocaleString("en-IN")} kept) · `
+                  : `${onCircuit.toLocaleString("en-IN")} metered lights · `;
+              })()}
               {describeLights(circuit.representedLightCount, report.demoLights)} across the society
             </p>
           </div>
@@ -169,6 +179,30 @@ export function PostInstallDoc({ report, backHref }: { report: Report; backHref:
         </section>
 
         <section className="px-8 pb-8 pt-7">
+          {(() => {
+            // Across the society (2026-12-09): the demo savings report and this
+            // report are one document now, so the society-wide figure it
+            // carried lives here. The saving measured on the lights REPLACED,
+            // scaled to every light of the type (CON-11).
+            const onCircuit = report.demo?.meteredLightCount ?? circuit.meteredLightCount;
+            const replacedLights = exclusion ? replacedLikeLights(exclusion) : onCircuit;
+            const total = circuit.representedLightCount + (report.demoLights ?? 0);
+            const saved = effBaselineNow !== null && summary.averageKwh !== null ? effBaselineNow - summary.averageKwh : null;
+            if (saved === null || replacedLights <= 0 || total <= 0) return null;
+            return (
+              <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-1 rounded-[var(--r-sm)] border border-[var(--border-subtle)] bg-[var(--surface-sunken)] px-4 py-3">
+                <span className="lbl">Across the society</span>
+                <span>
+                  <span className="num text-[17px] font-bold">{((saved / replacedLights) * total).toFixed(2)}</span>{" "}
+                  <span className="text-xs text-[var(--text-subtle)]">kWh/day saved</span>
+                </span>
+                <span className="text-[12.5px] text-[var(--text-muted)]">
+                  {saved.toFixed(2)} kWh/day saved on the {replacedLights.toLocaleString("en-IN")} replaced light{replacedLights === 1 ? "" : "s"}, which stand in for{" "}
+                  {describeLights(circuit.representedLightCount, report.demoLights)}
+                </span>
+              </div>
+            );
+          })()}
           <p className="mb-6 text-[13px] leading-relaxed text-[var(--text-muted)]">
             The baseline: {preIncludedCount} pre-installation day{preIncludedCount === 1 ? "" : "s"}
             {excludedPre > 0 && ` (${excludedPre} excluded, with reasons on the pre-installation report)`}{" "}

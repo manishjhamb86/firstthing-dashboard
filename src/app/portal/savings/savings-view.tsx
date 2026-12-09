@@ -13,7 +13,7 @@ const PERIODS: { key: SavingsPeriod; label: string; long: string }[] = [
 
 const inr = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: n >= 1000 ? 0 : 2, maximumFractionDigits: n >= 1000 ? 0 : 2 })}`;
-const pct = (n: number | null) => (n === null ? "—" : `${n.toFixed(1)}%`);
+const pct = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)}%`);
 const kwh = (n: number) => Math.round(n).toLocaleString("en-IN");
 
 type Series = Partial<Record<SavingsPeriod, SavingsSeries>>;

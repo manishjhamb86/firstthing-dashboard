@@ -82,7 +82,7 @@ export default async function PortalDocumentsPage({
   // generated ones on this, the customer-facing surface only (2026-10-17,
   // user-asked) — the back office keeps seeing both.
   const manualReportOnFile = await hasManualSavingsReport(societyId);
-  const { agreement, rows } = await societyDocuments(societyId, { hideGeneratedReportsIfManualExists: true });
+  const { agreement, rows } = await societyDocuments(societyId, { hideGeneratedReportsIfManualExists: true, forSociety: true });
   const typesPresent = [...new Set([...(agreement ? ["agreement"] : []), ...rows.map((d) => d.docType)])];
   const shown = activeType ? rows.filter((d) => d.docType === activeType) : rows;
   const byPeriod = new Map<string, typeof rows>();

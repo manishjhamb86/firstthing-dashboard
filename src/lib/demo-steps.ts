@@ -159,8 +159,8 @@ export function demoSteps(f: DemoStepFacts): DemoStep[] {
         ? f.savingsPct === null
           ? "Accepted"
           : f.postChanged
-            ? `Accepted at ${f.savingsPct.toFixed(1)}% — days have changed since; re-accept to update`
-            : `Accepted — ${f.savingsPct.toFixed(1)}% savings${f.inBand === false ? " (outside the 60–80% band)" : ""}`
+            ? `Accepted at ${f.savingsPct.toFixed(2)}% — days have changed since; re-accept to update`
+            : `Accepted — ${f.savingsPct.toFixed(2)}% savings${f.inBand === false ? " (outside the 60–80% band)" : ""}`
         : !f.postPeriodSet
           ? "Choose the post-install period"
           : "Review the period's days and accept them to measure the saving",

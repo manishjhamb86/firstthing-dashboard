@@ -300,6 +300,10 @@ export type SavingsReportSnapshot = {
   baselineKwhPerDay: number | null;
   days: ReportDay[];
   summary: ReturnType<typeof summarize>;
+  /** Fittings on the circuit that were not replaced, and how their draw comes
+   *  off the saving (2026-12-09: the monthly report explains it the same way
+   *  the demo reports do). Absent when nothing was kept. */
+  exclusion?: Exclusion;
   fee: CircuitFeeLineForMonth | null;
   generatedAt: string;
 };
@@ -516,6 +520,7 @@ export async function buildMonthlySnapshot(
     baselineKwhPerDay: lastDay ? baselineAt(lastDay) : report.effBaselineNow,
     days,
     summary: summarize(baselineAt, days, report.monitoringExclusion),
+    ...(hasKeptFittings(report.monitoringExclusion) ? { exclusion: report.monitoringExclusion } : {}),
     fee,
     generatedAt: new Date().toISOString(),
   };
@@ -542,4 +547,11 @@ function canonicalJson(v: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(v) ?? "null";
+}
+
+/** Whether anything on the circuit was kept, removed or replaced later — the
+ *  only case a report has a deduction to explain. */
+function hasKeptFittings(ex: Exclusion | null | undefined): boolean {
+  if (!ex) return false;
+  return ex.keptLike.length + ex.keptOther.length + (ex.removedLike?.length ?? 0) + (ex.removedOther?.length ?? 0) + (ex.replacedLater?.length ?? 0) > 0;
 }

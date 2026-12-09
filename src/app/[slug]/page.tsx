@@ -110,7 +110,7 @@ export default async function CommunityPage({ params }: { params: Promise<{ slug
   const stats: { value: string; label: string }[] = [];
   if (p.savings) {
     stats.push({ value: `${n(p.savings.savedKwh)} kWh`, label: "of electricity saved on common-area lighting" });
-    if (p.savings.savingsPct !== null) stats.push({ value: `${Math.round(p.savings.savingsPct)}%`, label: "less energy than the old lights used" });
+    if (p.savings.savingsPct !== null) stats.push({ value: `${p.savings.savingsPct.toFixed(2)}%`, label: "less energy than the old lights used" });
     stats.push({ value: n(p.savings.months), label: `month${p.savings.months === 1 ? "" : "s"} of verified savings` });
   }
   if (p.pumpRoom && p.pumpRoom.savedKwh > 0)

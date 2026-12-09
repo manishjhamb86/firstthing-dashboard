@@ -109,6 +109,36 @@ export function agreementFileName(society: string, date: string, version = 1, ex
   return `${titleHyphen(society)}-Agreement-${date}${version > 1 ? `-v${version}` : ""}.${extension}`;
 }
 
+/** The type words of the naming rule; document-naming.ts re-exports the rule. */
+export const CONVENTIONAL_LABEL: Partial<Record<DocType, string>> = {
+  agreement: "Agreement",
+  savingsReport: "Savings-Report",
+  preDemoReport: "Pre-Installation-Report",
+  postDemoReport: "Post-Installation-Report",
+  inspectionReport: "Inspection-Report",
+  gatePass: "Gate-Pass",
+  invoiceCopy: "Invoice",
+  nonServiceInvoice: "Other-Invoice",
+  kycGstCertificate: "GST-Certificate",
+  kycElectricityBill: "Electricity-Bill",
+};
+
+/** <Society-Name>-<Type>-<Date>[-<Reference>][-vN].<ext> */
+export function conventionalName(input: {
+  docType: string;
+  society: string;
+  dateLabel: string;
+  reference?: string | null;
+  version?: number;
+  extension: string;
+}): string {
+  const label = (CONVENTIONAL_LABEL as Record<string, string>)[input.docType] ?? input.docType;
+  const ref = input.reference ? `-${input.reference.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}` : "";
+  const v = input.version && input.version > 1 ? `-v${input.version}` : "";
+  const ext = (input.extension || "bin").replace(/^\./, "").toLowerCase();
+  return `${titleHyphen(input.society)}-${label}-${input.dateLabel}${ref}${v}.${ext}`;
+}
+
 export function buildDocumentKey(params: {
   society: string;
   // INV-04: always an explicit user selection, never inferred from the file,
@@ -121,10 +151,21 @@ export function buildDocumentKey(params: {
   extension: string; // no leading dot
 }): string {
   const society = slugifySociety(params.society);
-  if (params.docType === "agreement") {
+  // Filed documents follow one naming rule (2026-12-09, the user's): the
+  // society, the type and the date, readable from the name alone. "vN" as
+  // the identifier is a version; anything else is a reference (an invoice
+  // number, a gate pass number) written after the date.
+  if (params.docType in CONVENTIONAL_LABEL) {
     const v = /^v(\d+)$/.exec(params.identifier ?? "");
-    const fileName = agreementFileName(params.society, params.dateLabel, v ? Number(v[1]) : 1, params.extension);
-    return `Documents/${society}/${params.month}/${DOC_TYPE_FOLDER.agreement}/${fileName}`;
+    const fileName = conventionalName({
+      docType: params.docType,
+      society: params.society,
+      dateLabel: params.dateLabel.replace(/_/g, "-"),
+      reference: v ? null : params.identifier ?? null,
+      version: v ? Number(v[1]) : 1,
+      extension: params.extension,
+    });
+    return `Documents/${society}/${params.month}/${DOC_TYPE_FOLDER[params.docType]}/${fileName}`;
   }
   const identifier = params.identifier ? `_${params.identifier.replace(/[^a-zA-Z0-9-]+/g, "-")}` : "";
   const fileName = `${society}_${DOC_TYPE_LABEL[params.docType]}_${params.dateLabel}${identifier}.${params.extension}`;

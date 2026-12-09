@@ -383,7 +383,7 @@ export function ReadingsExplorer({
                     ) : (
                       <span className="num inline-block rounded-[var(--r-sm)] px-2 py-0.5 text-[12px] font-semibold"
                         style={{ background: band.bg, color: "var(--text)" }}>
-                        {r.savingsPct.toFixed(1)}% · {band.label}
+                        {r.savingsPct.toFixed(2)}% · {band.label}
                       </span>
                     )}
                   </td>

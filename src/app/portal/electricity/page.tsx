@@ -276,7 +276,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
                         <td className="num text-right">{inr(m.societyKeeps)}</td>
                         <td className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
                           {m.basisWords}
-                          {m.savingsPct !== null ? ` ${m.savingsPct.toFixed(1)}%.` : ""}
+                          {m.savingsPct !== null ? ` ${m.savingsPct.toFixed(2)}%.` : ""}
                           {m.updatedAt ? ` Updated ${formatDate(m.updatedAt)}.` : ""}
                         </td>
                       </tr>
@@ -291,7 +291,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
                     <p className="font-semibold">{monthName(m.period)}</p>
                     <p className="mt-0.5 text-[11.5px]" style={{ color: "var(--text-subtle)" }}>
                       {m.basisWords}
-                      {m.savingsPct !== null ? ` ${m.savingsPct.toFixed(1)}%.` : ""}
+                      {m.savingsPct !== null ? ` ${m.savingsPct.toFixed(2)}%.` : ""}
                       {m.updatedAt ? ` Updated ${formatDate(m.updatedAt)}.` : ""}
                     </p>
                     <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 text-[12.5px]">
@@ -404,7 +404,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
                                 background: c.band ? SAVINGS_BAND_META[c.band].bg : undefined,
                               }}
                             >
-                              {c.savingsPct.toFixed(1)}%
+                              {c.savingsPct.toFixed(2)}%
                             </span>
                           ) : (
                             <span className="num">—</span>
@@ -412,7 +412,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
                         </td>
                         <td className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
                           {c.benchmarkPct !== null
-                            ? `benchmark ${c.benchmarkPct.toFixed(1)}%`
+                            ? `benchmark ${c.benchmarkPct.toFixed(2)}%`
                             : "benchmark not agreed yet"}
                         </td>
                       </tr>
@@ -476,7 +476,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
                             className="num inline-block rounded-[var(--r-sm)] px-2 py-0.5 font-bold"
                             style={{ background: c.band ? SAVINGS_BAND_META[c.band].bg : undefined }}
                           >
-                            {c.savingsPct.toFixed(1)}%
+                            {c.savingsPct.toFixed(2)}%
                           </span>
                         ) : (
                           <span className="num">—</span>
@@ -484,7 +484,7 @@ export default async function PortalElectricityPage({ searchParams }: { searchPa
                         saved
                       </span>
                       <span style={{ color: "var(--text-muted)" }}>
-                        {c.benchmarkPct !== null ? `benchmark ${c.benchmarkPct.toFixed(1)}%` : "benchmark not agreed yet"}
+                        {c.benchmarkPct !== null ? `benchmark ${c.benchmarkPct.toFixed(2)}%` : "benchmark not agreed yet"}
                       </span>
                     </div>
                   </div>

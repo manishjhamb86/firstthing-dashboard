@@ -5,6 +5,7 @@ import { resolvePortalViewer } from "@/lib/portal-viewer";
 import { hasGrant } from "@/lib/portal-access";
 import { BackButton } from "@/components/back-button";
 import { DemoReportDocument } from "@/components/demo-report-document";
+import { DemoSavingsDocs } from "@/components/demo-savings-docs";
 import { reportTitle } from "@/lib/report-title";
 import { PrintInspectionButton } from "../../../inspection/[id]/print-button";
 
@@ -39,6 +40,11 @@ export default async function PortalDemoReportPage({ params }: { params: Promise
   const { id } = await params;
   const report = await load(id, viewer.societyId);
   if (!report) notFound();
+  // One savings report (2026-12-09): the post-installation report of each
+  // demo this report stands on. A report naming no demo with its lights
+  // replaced keeps its older layout.
+  const docs = await DemoSavingsDocs({ report, backHref: "/portal/documents" });
+  if (docs) return docs;
 
   return (
     <div className="print-doc mx-auto max-w-[1100px] p-4 sm:p-8">

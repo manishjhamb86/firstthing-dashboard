@@ -173,7 +173,7 @@ export async function closeExchange(input: {
     ...input,
     visitedOn: at,
     actorId: r.actor.id,
-    file: (f) => fileStoredDocumentForSociety({ ...f, docType: "gatePass", actorId: r.actor.id }),
+    file: (f) => fileStoredDocumentForSociety({ ...f, docType: "gatePass", actorId: r.actor.id, reviewedBy: r.actor.id }),
   });
   if (!res.error) refresh(await societyOf(input.exchangeId), input.exchangeId);
   return res;

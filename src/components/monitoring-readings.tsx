@@ -98,7 +98,7 @@ export function MonitoringReadings({
         />
         <Fact
           label="Saved"
-          value={saved !== null ? `${saved.toFixed(1)}%` : "—"}
+          value={saved !== null ? `${saved.toFixed(2)}%` : "—"}
           detail={benchmarkPct !== null ? `agreed ${benchmarkPct.toFixed(2)}%` : "against the baseline in force"}
           tone={saved !== null && benchmarkPct !== null ? (saved >= benchmarkPct ? "ok" : "warn") : undefined}
         />

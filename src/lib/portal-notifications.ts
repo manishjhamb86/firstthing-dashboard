@@ -56,7 +56,14 @@ export const societyEvents = cache(async (societyId: string): Promise<PortalEven
       select: { id: true, message: true, openedAt: true, closedAt: true, closedReason: true },
     }),
     db.storedDocument.findMany({
-      where: { societyId, voidedAt: null, docType: { in: Object.keys(VISIBLE_DOC_LABEL) } },
+      where: {
+        societyId,
+        voidedAt: null,
+        docType: { in: Object.keys(VISIBLE_DOC_LABEL) },
+        // Only what the society can actually open (2026-12-09): reviewed, and
+        // an invoice only once released.
+        OR: [{ reviewedAt: { not: null } }, { releasedToSocietyAt: { not: null } }],
+      },
       orderBy: { uploadedAt: "desc" },
       take: 10,
       select: { id: true, docType: true, fileName: true, uploadedAt: true, period: true },

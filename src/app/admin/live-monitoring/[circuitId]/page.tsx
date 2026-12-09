@@ -246,7 +246,7 @@ export default async function LiveMonitoringCircuitPage({
               <p className="lbl mb-3">The agreement</p>
               <p className="flex items-baseline gap-2">
                 <span className="num text-[28px] font-semibold leading-none">
-                  {circuit.benchmarkSavingsPct?.toFixed(1) ?? "—"}%
+                  {circuit.benchmarkSavingsPct?.toFixed(2) ?? "—"}%
                 </span>
                 <span className="text-[13px] text-[var(--text-muted)]">benchmark, fixed for the term</span>
               </p>
@@ -339,7 +339,7 @@ export default async function LiveMonitoringCircuitPage({
                             background: row.value.band ? SAVINGS_BAND_META[row.value.band].bg : "var(--neu-bg)",
                           }}
                         >
-                          {row.value.pct.toFixed(1)}%
+                          {row.value.pct.toFixed(2)}%
                           <span className="ml-1.5 font-normal text-[var(--text-muted)]">
                             · {row.value.days}d
                           </span>

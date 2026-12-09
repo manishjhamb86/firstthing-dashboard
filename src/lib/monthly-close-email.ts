@@ -30,7 +30,7 @@ export async function closeEmailValues(societyId: string, period: string) {
   const values: Record<TemplateWord, string | null> = {
     society: row.name,
     month: monthLabel(period),
-    savings_pct: month?.savingsPct != null ? `${month.savingsPct.toFixed(1)}%` : null,
+    savings_pct: month?.savingsPct != null ? `${month.savingsPct.toFixed(2)}%` : null,
     saved_rupees: month ? inr(month.savedValue) : null,
     saved_kwh: month ? `${Math.round(month.savedKwh).toLocaleString("en-IN")} kWh` : null,
     invoice_no: row.invoice?.number ?? null,

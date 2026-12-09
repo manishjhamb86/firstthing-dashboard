@@ -42,7 +42,7 @@ export default async function PublicPageEditPage({ params }: { params: Promise<{
     {
       key: "impact",
       now: p.savings
-        ? `${n(p.savings.savedKwh)} kWh saved${p.savings.savingsPct !== null ? ` · ${Math.round(p.savings.savingsPct)}%` : ""} · ${p.savings.months} month${p.savings.months === 1 ? "" : "s"}${p.pumpRoom && p.pumpRoom.savedKwh > 0 ? ` · pump room ${n(p.pumpRoom.savedKwh)} kWh` : ""}`
+        ? `${n(p.savings.savedKwh)} kWh saved${p.savings.savingsPct !== null ? ` · ${p.savings.savingsPct.toFixed(2)}%` : ""} · ${p.savings.months} month${p.savings.months === 1 ? "" : "s"}${p.pumpRoom && p.pumpRoom.savedKwh > 0 ? ` · pump room ${n(p.pumpRoom.savedKwh)} kWh` : ""}`
         : p.pumpRoom && p.pumpRoom.savedKwh > 0
           ? `Pump room ${n(p.pumpRoom.savedKwh)} kWh saved`
           : "No released month yet — this section appears once there is one.",

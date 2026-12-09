@@ -243,6 +243,8 @@ enum JobType {
   // email to a classified pump room by its subject label, derive one daily
   // kWh figure by differencing the cumulative register.
   pump_room_email_sweep
+  // 2026-12-09: AI reads one filed document every 30 minutes for review.
+  document_review_read
 
   @@map("job_type")
 }
@@ -716,6 +718,7 @@ model AdminUser {
   customerVisitsVoided   CustomerVisit[] @relation("CustomerVisitVoidedBy")
 
   @@map("admin_users")
+  storedDocumentsReviewed StoredDocument[] @relation("StoredDocumentReviewedBy")
 }
 
 // ── Deal & pipeline (COMP-01), MS-03 scope only ──────────────────────────
@@ -4876,6 +4879,27 @@ model StoredDocument {
   releasedToSocietyAt   DateTime? @map("released_to_society_at")
   releasedToSocietyById String?   @map("released_to_society_by_id")
 
+  /// Document review (2026-12-09, user-asked). A filed document reaches its
+  /// society's portal only once a person has checked the society and dates it
+  /// is filed under — after a Hyde Park report sat in Arihant Arden's portal.
+  /// AI reads it first (DocumentAiReading); reviewing records who confirmed
+  /// it. Null = not reviewed, hidden from the society.
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewedById String?   @map("reviewed_by_id")
+  reviewNote   String?   @map("review_note")
+  /// The dates the document itself states, as confirmed in review: the
+  /// document's own date (a report's, a pass's, an inspection's), and an
+  /// agreement's two — prepared on (page 1) and signed on (by the signatures).
+  documentDate DateTime? @map("document_date")
+  preparedOn   DateTime? @map("prepared_on")
+  signedOn     DateTime? @map("signed_on")
+  /// The name the file had on the uploader's computer; fileName is the
+  /// conventional name (Society-Type-Date).
+  originalFileName String? @map("original_file_name")
+
+  reviewedBy AdminUser?         @relation("StoredDocumentReviewedBy", fields: [reviewedById], references: [id])
+  aiReading  DocumentAiReading?
+
   /// A version number is used once per slot — the structural guarantee that
   /// two concurrent uploads cannot both become "version 3".
   // Enforced by two partial unique indexes in the migration
@@ -6402,4 +6426,32 @@ model SpareExchange {
   @@index([societyId, status])
   @@index([status])
   @@map("spare_exchanges")
+}
+
+/// What AI read off a filed document for review (2026-12-09): the society
+/// printed on it and its dates, each with the words it was read from. One row
+/// per document; reading it again replaces it. Never applied by itself — a
+/// person confirms or corrects it in review.
+model DocumentAiReading {
+  id               String    @id @default(cuid())
+  storedDocumentId String    @unique @map("stored_document_id")
+  /// ok | failed (the file could not be read — a person checks it by eye)
+  status           String
+  attempts         Int       @default(1)
+  readAt           DateTime  @default(now()) @map("read_at")
+  model            String?
+  societyName      String?   @map("society_name")
+  matchedSocietyId String?   @map("matched_society_id")
+  documentKind     String?   @map("document_kind")
+  documentDate     DateTime? @map("document_date")
+  reportPeriod     String?   @map("report_period")
+  preparedOn       DateTime? @map("prepared_on")
+  signedOn         DateTime? @map("signed_on")
+  /// { society?: string, documentDate?: string, reportPeriod?: string, preparedOn?: string, signedOn?: string, notes?: string }
+  evidence         Json?
+  error            String?
+
+  storedDocument StoredDocument @relation(fields: [storedDocumentId], references: [id], onDelete: Cascade)
+
+  @@map("document_ai_readings")
 }

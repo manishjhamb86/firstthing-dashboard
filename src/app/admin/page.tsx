@@ -448,9 +448,9 @@ export default async function AdminHomePage() {
                         </span>
                         {d.measuredPct !== undefined && d.benchmarkPct !== undefined && (
                           <span className="num text-[13px]">
-                            {d.measuredPct.toFixed(1)}%{" "}
+                            {d.measuredPct.toFixed(2)}%{" "}
                             <span className="text-[var(--text-muted)]">
-                              vs {d.benchmarkPct.toFixed(1)}% ±{d.tolerancePct}
+                              vs {d.benchmarkPct.toFixed(2)}% ±{d.tolerancePct}
                             </span>
                           </span>
                         )}
@@ -586,7 +586,7 @@ export default async function AdminHomePage() {
                             {c.society.name} · {c.name}
                           </Link>
                           <span className="num shrink-0 text-sm font-semibold" style={{ color: meta.accent }}>
-                            {pct.toFixed(1)}%
+                            {pct.toFixed(2)}%
                           </span>
                         </div>
                         <div

@@ -55,7 +55,7 @@ export function DemoReviewPanel({
         <p className="text-[var(--text-muted)]">
           The post-install window completed at{" "}
           <span className="num font-semibold" style={{ color: "var(--text)" }}>
-            {measuredSavingsPct.toFixed(1)}%
+            {measuredSavingsPct.toFixed(2)}%
           </span>{" "}
           savings — <span className="num">{postInstallAverage.toFixed(2)}</span> kWh/day against a{" "}
           <span className="num">{preInstallBaseline.toFixed(2)}</span> kWh/day baseline — which is outside

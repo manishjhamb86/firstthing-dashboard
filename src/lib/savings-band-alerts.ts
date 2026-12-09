@@ -147,8 +147,8 @@ export async function evaluateCircuitBand(circuitId: string): Promise<BandVerdic
     deviationPct,
     days: days.filter((d) => d.excludedAt === null).length,
     message:
-      `${circuit.society.name} · ${label} is measuring ${summary.savingsPct.toFixed(1)}% savings this month ` +
-      `against an agreed ${circuit.benchmarkSavingsPct.toFixed(1)}% — ${Math.abs(deviationPct).toFixed(1)} points short, ` +
+      `${circuit.society.name} · ${label} is measuring ${summary.savingsPct.toFixed(2)}% savings this month ` +
+      `against an agreed ${circuit.benchmarkSavingsPct.toFixed(2)}% — ${Math.abs(deviationPct).toFixed(2)} points short, ` +
       `beyond the contract's ±${tolerancePct}% tolerance.`,
   };
 }
@@ -220,7 +220,7 @@ export async function syncCircuitBandAlert(circuitId: string, now = new Date()):
       where: { id: open.id, closedAt: null },
       data: {
         closedAt: now,
-        closedReason: `Back inside the band — measuring ${verdict.measuredPct.toFixed(1)}% against an agreed ${verdict.benchmarkPct.toFixed(1)}%.`,
+        closedReason: `Back inside the band — measuring ${verdict.measuredPct.toFixed(2)}% against an agreed ${verdict.benchmarkPct.toFixed(2)}%.`,
       },
     });
     logger.info("circuit.savings_back_in_band", { circuitId, measuredPct: verdict.measuredPct });

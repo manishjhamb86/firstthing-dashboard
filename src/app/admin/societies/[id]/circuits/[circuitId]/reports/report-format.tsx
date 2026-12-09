@@ -86,12 +86,12 @@ export const VARIANCE_RANGE: Record<VarianceBand, string> = {
 // ── Dates ──
 
 /**
- * A savings/variance percentage as a whole number — presentation ONLY; the
- * stored reading keeps every digit and the exact value rides each figure's
- * title attribute.
+ * A savings/variance percentage to two decimals (2026-12-09, the user's
+ * rule: "everywhere the savings percentage should show up to 2 decimals" —
+ * a report saying 64.1% beside another saying 64.12% reads as two figures).
  */
 export function pct(n: number): string {
-  return `${Math.round(n)}%`;
+  return `${n.toFixed(2)}%`;
 }
 
 /**

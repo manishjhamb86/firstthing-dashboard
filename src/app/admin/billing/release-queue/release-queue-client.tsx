@@ -130,7 +130,7 @@ export function ReleaseQueueClient({ rows }: { rows: QueueRow[] }) {
                   <td className="num text-right">{rupees(r.invoiceTotal)}</td>
                   <td className="hidden md:table-cell num text-right">
                     {r.savedKwh.toFixed(0)} kWh
-                    {r.savingsPct !== null && <span className="text-[var(--text-subtle)]"> · {r.savingsPct.toFixed(1)}%</span>}
+                    {r.savingsPct !== null && <span className="text-[var(--text-subtle)]"> · {r.savingsPct.toFixed(2)}%</span>}
                   </td>
                   <td className="hidden lg:table-cell">
                     {measured > 0 && <StatusChip tone="ok">{measured} measured</StatusChip>}

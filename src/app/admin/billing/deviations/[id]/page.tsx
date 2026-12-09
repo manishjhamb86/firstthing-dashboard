@@ -169,7 +169,7 @@ export default async function DeviationPage({ params }: { params: Promise<{ id: 
           label="Measured savings"
           value={`${line.measuredSavingsPct.toFixed(2)}%`}
           tone="warn"
-          detail={`against a ${line.benchmarkSavingsPct.toFixed(0)}% benchmark`}
+          detail={`against a ${line.benchmarkSavingsPct.toFixed(2)}% benchmark`}
         />
         <Stat
           label="Short by"

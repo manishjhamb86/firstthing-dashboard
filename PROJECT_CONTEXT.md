@@ -10296,3 +10296,37 @@ sideways scroll at 390px.
 lights handed over to issue slips and the faulty ones back into office stock as units; a reminder when
 a taken exchange's visit day passes. For a CA: that the agreements keep title with FirsThing, whether a
 scan is enough as the stored challan, and the out-of-State stock question (see the report).
+
+## Document review, the naming rule, one savings report, two-decimal savings (2026-12-09) — user-asked
+
+**Why.** A Hyde Park savings report was filed under Arihant Arden and shown on Arihant Arden's portal.
+
+**Document review** (`/admin/documents/review`, Societies → Document review). Every filed document a society sees — agreement, savings report, pre/post-installation report, inspection report, gate pass (`REVIEWED_DOC_TYPES`, `src/lib/document-naming.ts`) — reaches the portal only once a person has reviewed it (`StoredDocument.reviewedAt`). Invoices keep their own release gate. Existing documents are hidden until reviewed, as the user asked.
+- **AI reading.** The `document_review_read` job reads one unreviewed document every 30 minutes, oldest first (`src/lib/document-review-read.ts`). It reads the society printed on it and its dates: a report's month, a pass's or inspection's date, and an agreement's prepared-on (page 1) and signed-on (by the signatures). Each value is stored with the words it was read from in `DocumentAiReading`. A busy or rate-limited reader leaves no reading, so the next pass retries. A file it cannot read is marked so, and a person checks it by eye. The reading is never applied by itself.
+- **Review screen.** The file is shown beside on-record vs AI-read values, with mismatches flagged (`reviewFlags`, tested). The form starts on what AI read. Saving moves the document when the society or month changed: it is filed in that slot with the next version, renamed, and copied in S3 (`CopyObject`). An agreement's `executedS3Key` follows. Every change goes to the change log with the old value. "Take off the portal" undoes a review, with a reason. Permission: the document type's own (`manage_pipeline`).
+- **Lists the society sees.** The portal Documents list (`societyDocuments(…, { forSociety: true })`), portal notifications and the generated-report suppression read only reviewed filings. A spare-exchange gate pass is reviewed when filed: its society and date come from the exchange.
+- Migration `20261209120000_document_review` is additive.
+- **Verified** 22/22 in a browser on dev with a real agreement:
+  - AI read Ace Aspire, prepared 18-Mar-2026 and signed 01-Apr-2026 (8 min on the free key);
+  - the fixture filed under Settlement Nexus was hidden from that portal and flagged;
+  - it moved and was renamed `Ace-Aspire-Agreement-2026-04-01.pdf`, and the file is in storage;
+  - the change log holds the old values;
+  - the server refused once the permission was removed behind the open form.
+
+**Naming rule** (the user's): `<Society-Name>-<Type>-<Date>[-<Reference>][-vN].<ext>` for every filed type (`conventionalName`, `CONVENTIONAL_LABEL` in `document-keys.ts`).
+- The date in each name: an agreement takes the day it was signed, a gate pass its date and time, a report or bill its month.
+- Applied at upload. `fileName` follows the key, and `originalFileName` keeps the uploader's name.
+- Existing files are renamed when reviewed.
+
+**One savings report.** The user's rule: the demo savings report and the post-installation savings report are the same report.
+- Every page that showed the deal's demo report now renders `PostInstallDoc` for each demo the report stands on, built from the accepted days (`src/components/demo-savings-docs.tsx`). Those pages are the portal's `/portal/reports/demo/[id]`, the back office's print page, and the deal's report page.
+- The post-installation report gained the society-wide figure the demo report carried: saving on the replaced lights × total ÷ replaced.
+- A report naming no demo with its lights replaced keeps the old layout.
+- The portal dashboard card links to the report rather than drawing a second copy.
+- The three reports now differ only in their days: pre-installation (before only), post-installation (before and after), and monthly (the month's days against the benchmark).
+
+**Two fixes in the same pass:**
+- **Monthly report.** It now shows "How the saving is worked out" for kept fittings (snapshot `exclusion`, present only when something was kept, so other published copies still compare equal).
+- **Light counts.** Both reports now say "44 lights replaced (53 on the circuit, 9 kept)" where they said "53 demo lights stand in for 750" (the society figure was always extrapolated from the 44).
+
+**Savings percentages show two decimals everywhere** (the user's rule): admin, portal, reports (`pct()` in `report-format.tsx`), emails, alerts and the public page. Load-test, variance, fault-rate and pump figures keep their own precision.

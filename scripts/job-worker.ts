@@ -1,4 +1,5 @@
 import "./load-env";
+import { nextDocumentToRead, readDocumentForReview } from "../src/lib/document-review-read";
 import { clampTankInterval } from "../src/lib/tank-sample-interval";
 import { db } from "../src/lib/db";
 import { logger } from "../src/lib/logger";
@@ -202,6 +203,9 @@ async function processJob(job: { id: string; type: string }) {
       break;
     case "pump_room_email_sweep":
       await runPumpRoomEmailSweep();
+      break;
+    case "document_review_read":
+      await runDocumentReviewRead();
       break;
     default:
       throw new Error(`Unknown job type: ${job.type}`);
@@ -637,6 +641,39 @@ async function ensurePumpRoomEmailSweepScheduled() {
   }
 }
 
+/**
+ * Document review (2026-12-09, user-asked): AI reads one filed document every
+ * 30 minutes — the society printed on it and its dates — and leaves it ready
+ * for a person to review. Oldest filed first; nothing is applied by itself.
+ */
+const DOCUMENT_REVIEW_READ_INTERVAL_MS = 30 * 60_000;
+
+async function runDocumentReviewRead() {
+  try {
+    const id = await nextDocumentToRead();
+    if (!id) {
+      logger.info("job.document_review_read_idle", {});
+      return;
+    }
+    const r = await readDocumentForReview(id);
+    logger.info("job.document_review_read_ran", { documentId: id, ok: r.ok });
+  } catch (err) {
+    logger.warn("job.document_review_read_failed", { error: String(err) });
+  } finally {
+    const existing = await db.job.findFirst({ where: { type: "document_review_read", status: "pending" } });
+    if (existing) logger.warn("job.document_review_read_duplicate_suppressed", { existingJobId: existing.id });
+    else await db.job.create({ data: { type: "document_review_read", runAt: new Date(Date.now() + DOCUMENT_REVIEW_READ_INTERVAL_MS) } });
+  }
+}
+
+async function ensureDocumentReviewReadScheduled() {
+  const existing = await db.job.findFirst({ where: { type: "document_review_read", status: { in: ["pending", "running"] } } });
+  if (!existing) {
+    await db.job.create({ data: { type: "document_review_read", runAt: new Date() } });
+    logger.info("job.document_review_read_seeded", {});
+  }
+}
+
 /** Releases anything a dead process left claimed, so the chain can resume. */
 async function reclaimStaleJobs() {
   const released = await db.job.updateMany({
@@ -758,6 +795,7 @@ async function main() {
   await ensureHelpTriageScheduled();
   await ensureDemoMonitoringSweepScheduled();
   await ensurePumpRoomEmailSweepScheduled();
+  await ensureDocumentReviewReadScheduled();
   for (;;) {
     await tick();
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));

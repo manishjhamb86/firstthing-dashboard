@@ -1,4 +1,5 @@
 import type { DemoReportCircuit, DemoReportReading } from "@/lib/demo-report";
+import { replacedLikeLights } from "@/lib/circuit-load";
 import { dayAxis, formatDate } from "@/lib/format-date";
 import { ExclusionNote } from "@/components/exclusion-note";
 import { circuitLabelOf } from "@/lib/meter-view";
@@ -45,6 +46,11 @@ export function DemoReportView({
   lightCountSource?: "inventory" | "represented";
 }) {
   const circuits = (report.circuitSnapshot as DemoReportCircuit[]) ?? [];
+  // The lights the demo REPLACED — what stands in for the society's lights.
+  // Lights kept on the circuit are measured but are not that population
+  // (2026-12-09: "53 demo lights stand in for 750" when 44 were replaced).
+  const replacedLights = circuits.reduce((n, c) => n + (c.exclusion ? replacedLikeLights(c.exclusion) : c.meteredLightCount), 0) || report.meteredLightCount;
+  const keptLights = Math.max(0, report.meteredLightCount - replacedLights);
 
   // The figure that governs is the benchmark each circuit carries — what the
   // agreement says and what the bill is computed from. Derived from the
@@ -87,7 +93,8 @@ export function DemoReportView({
 
         <div className="dr-compare p-5 print:p-4" style={{ background: "var(--surface)" }}>
           <p className="lbl mb-3">
-            On the {report.meteredLightCount.toLocaleString("en-IN")} demo light{report.meteredLightCount === 1 ? "" : "s"}
+            On the {replacedLights.toLocaleString("en-IN")} replaced light{replacedLights === 1 ? "" : "s"}
+            {keptLights > 0 ? ` · ${report.meteredLightCount.toLocaleString("en-IN")} on the circuit` : ""}
           </p>
           <BarRow label="Before" value={before} share={100} tone="var(--chart-mark-inert)" note="pre-install average" />
           <BarRow label="After" value={after} share={afterShare} tone="var(--chart-mark)" note="post-install average" />
@@ -106,7 +113,7 @@ export function DemoReportView({
             </span>
           </p>
           <p className="mt-2 text-xs" style={{ color: "var(--text-subtle)" }}>
-            {report.meteredLightCount.toLocaleString("en-IN")} demo lights stand in for{" "}
+            {replacedLights.toLocaleString("en-IN")} replaced light{replacedLights === 1 ? "" : "s"} stand in for{" "}
             {report.societyLightCount.toLocaleString("en-IN")}
             {lightCountSource === "represented"
               ? " — from each circuit's recorded population, not a walked inventory"

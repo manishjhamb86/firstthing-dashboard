@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { resolveAdmin } from "@/lib/admin-permissions";
 import { s3, S3_BUCKET } from "@/lib/s3";
 import { buildDocumentKey, type DocType } from "@/lib/document-keys";
+import { isConventionallyNamed } from "@/lib/document-naming";
 import { buildRawReadingKey } from "@/lib/ingest-keys";
 import { documentType, validateDocumentUpload } from "@/lib/document-catalog";
 import { extractDocument, EXTRACTABLE_TYPES } from "@/lib/document-extract";
@@ -253,6 +254,9 @@ export async function fileStoredDocumentForSociety(input: {
   actorId: string;
   /** Set for a type filed by its date and time (a gate pass). */
   issuedAt?: Date | null;
+  /** Filed by a flow that already fixes its society and date from a record
+   *  (a spare-light exchange's signed gate pass) — no review needed. */
+  reviewedBy?: string | null;
 }): Promise<{ error?: string; message?: string; documentId?: string; version?: number }> {
   const contentSha256 = await sha256OfStoredObject(input.s3Key);
   const issuedAt = input.issuedAt ?? null;
@@ -285,8 +289,13 @@ export async function fileStoredDocumentForSociety(input: {
       version,
       contentSha256,
       s3Key: input.s3Key,
-      // An agreement is shown under its naming convention (2026-12-04).
-      fileName: input.docType === "agreement" ? input.s3Key.split("/").pop() || input.fileName : input.fileName,
+      // Shown under the naming rule (2026-12-04 for agreements, every filed
+      // type 2026-12-09): the key's own last part, which follows it. The
+      // uploader's name is kept beside it.
+      fileName: isConventionallyNamed(input.docType) ? input.s3Key.split("/").pop() || input.fileName : input.fileName,
+      originalFileName: input.fileName,
+      documentDate: issuedAt,
+      ...(input.reviewedBy ? { reviewedAt: new Date(), reviewedById: input.reviewedBy, reviewNote: "Filed from its own record" } : {}),
       contentType: input.contentType,
       byteSize: input.byteSize,
       uploadedById: input.actorId,

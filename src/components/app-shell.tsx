@@ -150,6 +150,8 @@ export function AppShell({
       (showUsers || showPipeline) && { href: "/admin/facility-management", label: "FM companies", icon: Building2 },
       // Asks which society first and scopes everything to it (2026-09-20).
       showPipeline && { href: "/admin/documents", label: "Documents", icon: Building2 },
+      // Filed documents reach a society's portal only once checked here (2026-12-09).
+      showPipeline && { href: "/admin/documents/review", label: "Document review", icon: Building2 },
       // The cross-society queue of dates to fix; each society's own
       // chronology is a tab on its page.
       { href: "/admin/timeline", label: "Date checks", icon: Building2, exact: true },

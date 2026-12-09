@@ -489,7 +489,7 @@ export function MeterDemoCard({ context }: { context: MeterDemoContext }) {
         />
         <DemoDetail
           label="Benchmark"
-          value={context.benchmarkSavingsPct === null ? null : `${context.benchmarkSavingsPct.toFixed(1)}% savings`}
+          value={context.benchmarkSavingsPct === null ? null : `${context.benchmarkSavingsPct.toFixed(2)}% savings`}
           detail={rescaled ? `baseline now ${context.currentBaseline!.toFixed(2)} kWh/day, after a rescale` : "agreed against the demo"}
         />
         <DemoDetail
@@ -546,7 +546,7 @@ export function MeterDemoCard({ context }: { context: MeterDemoContext }) {
                       ? p.note
                       : p.expectedKwh === null
                         ? `no baseline to compare against · ${p.note}`
-                        : `${meta ? meta.label + " · " : ""}${p.savingsPct!.toFixed(1)}% vs ${p.expectedKwh.toFixed(2)} kWh without FirsThing · ${p.note}`
+                        : `${meta ? meta.label + " · " : ""}${p.savingsPct!.toFixed(2)}% vs ${p.expectedKwh.toFixed(2)} kWh without FirsThing · ${p.note}`
                   }
                   tone={p.band === "red" || p.band === "orange" ? "bad" : p.band === "yellow" ? "warn" : "accent"}
                 />

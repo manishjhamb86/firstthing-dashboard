@@ -2,6 +2,7 @@ import { describeLights } from "@/lib/light-population";
 import { Letterhead } from "@/components/letterhead";
 import { monthLabel, shortDate } from "@/lib/format-date";
 import { SAVINGS_BAND_META, SAVINGS_WARN_BELOW } from "@/lib/circuit-load";
+import { ExclusionNote } from "@/components/exclusion-note";
 import { DaysGrid, ExclusionNotes, ReportLegend, benchmarkPct, pct } from "./report-format";
 import type { SavingsReportSnapshot } from "./report-data";
 import { SAVINGS_AGAINST_META } from "@/lib/savings-baseline";
@@ -26,7 +27,7 @@ function inr(n: number): string {
  */
 function agreedBasisNote(measured: number | null, agreed: number | null, tolerance: number | null): string | null {
   if (measured === null || agreed === null) return null;
-  const m = `${measured.toFixed(1)}%`;
+  const m = `${measured.toFixed(2)}%`;
   const a = benchmarkPct(agreed);
   if (tolerance === null) return `Billed on the agreed ${a}; this month measured ${m}.`;
   const t = Math.abs(tolerance);
@@ -115,7 +116,7 @@ export function MonthlySavingsSheet({
             <div>
               <p className="lbl">Measured this month</p>
               <p className={`num mt-2 text-[38px] font-bold leading-none ${band && measured !== null && measured < band.low ? "text-[var(--warn-fg)]" : ""}`}>
-                {measured === null ? "—" : `${measured.toFixed(1)}%`}
+                {measured === null ? "—" : `${measured.toFixed(2)}%`}
               </p>
               <p className="mt-1.5 text-xs text-[var(--text-subtle)]">
                 from {countedCount} counted day{countedCount === 1 ? "" : "s"}
@@ -275,6 +276,10 @@ export function MonthlySavingsSheet({
       </div>
 
       <ReportLegend days={s.days} mode="savings" />
+
+      {s.exclusion && (
+        <ExclusionNote exclusion={s.exclusion} before={s.baselineKwhPerDay} after={s.summary.averageKwh} className="mt-4" />
+      )}
 
       <ExclusionNotes days={s.days} />
 

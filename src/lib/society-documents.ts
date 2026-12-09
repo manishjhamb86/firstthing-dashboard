@@ -24,6 +24,7 @@ import { db } from "@/lib/db";
 import { formatDate, formatDateTime, monthLabel } from "@/lib/format-date";
 import { publicS3Url } from "@/lib/s3";
 import { dealLabel } from "@/lib/deal-scope";
+import { needsReview } from "@/lib/document-naming";
 import type { ChipTone } from "@/components/ui";
 
 export const SOCIETY_DOC_TYPES: Record<string, { label: string; tone: ChipTone }> = {
@@ -76,13 +77,21 @@ const month = (d: Date) => d.toISOString().slice(0, 7);
  *  artefacts (2026-10-17, user-asked). The back office keeps seeing both —
  *  `societyDocuments` below only suppresses when explicitly told to. */
 export async function hasManualSavingsReport(societyId: string): Promise<boolean> {
-  const count = await db.storedDocument.count({ where: { societyId, docType: "savingsReport", voidedAt: null } });
+  // Only a REVIEWED filed report stands in for the generated one: an
+  // unreviewed one is hidden from the society (2026-12-09), and must not
+  // hide the report the system made in its place.
+  const count = await db.storedDocument.count({ where: { societyId, docType: "savingsReport", voidedAt: null, reviewedAt: { not: null } } });
   return count > 0;
 }
 
 export async function societyDocuments(
   societyId: string,
-  opts: { hideGeneratedReportsIfManualExists?: boolean } = {},
+  opts: {
+    hideGeneratedReportsIfManualExists?: boolean;
+    /** The society's own view: a filed document shows only once reviewed
+     *  (2026-12-09). The back office sees everything, marked. */
+    forSociety?: boolean;
+  } = {},
 ): Promise<{ agreement: SocietyDocRow | null; rows: SocietyDocRow[] }> {
   const [docs, published, demoReports, inspections, installBatches] = await Promise.all([
     db.storedDocument.findMany({
@@ -90,12 +99,15 @@ export async function societyDocuments(
         societyId,
         voidedAt: null,
         OR: [
-          { docType: { in: Object.keys(SOCIETY_DOC_TYPES).filter((t) => !RELEASE_GATED.includes(t)) } },
+          {
+            docType: { in: Object.keys(SOCIETY_DOC_TYPES).filter((t) => !RELEASE_GATED.includes(t)) },
+            ...(opts.forSociety ? { reviewedAt: { not: null } } : {}),
+          },
           { docType: { in: RELEASE_GATED }, releasedToSocietyAt: { not: null } },
         ],
       },
       orderBy: [{ period: "desc" }, { issuedAt: { sort: "desc", nulls: "last" } }, { uploadedAt: "desc" }],
-      select: { id: true, docType: true, period: true, issuedAt: true, version: true, fileName: true, byteSize: true, s3Key: true, uploadedAt: true },
+      select: { id: true, docType: true, period: true, issuedAt: true, version: true, fileName: true, byteSize: true, s3Key: true, uploadedAt: true, reviewedAt: true },
     }),
     db.publishedSavingsReport.findMany({
       where: { societyId, voidedAt: null },
@@ -158,7 +170,9 @@ export async function societyDocuments(
       period: d.period,
       date: (d.issuedAt ?? d.uploadedAt).toISOString(),
       title: d.fileName,
-      detail: `${d.issuedAt ? `dated ${formatDateTime(d.issuedAt)} · ` : ""}filed ${formatDate(d.uploadedAt)} · ${kb(d.byteSize)}${d.version > 1 ? ` · v${d.version}` : ""}`,
+      detail: `${d.issuedAt ? `dated ${formatDateTime(d.issuedAt)} · ` : ""}filed ${formatDate(d.uploadedAt)} · ${kb(d.byteSize)}${d.version > 1 ? ` · v${d.version}` : ""}${
+        !opts.forSociety && needsReview(d.docType) && !d.reviewedAt ? " · not reviewed — hidden from the society" : ""
+      }`,
       portalHref: publicS3Url(d.s3Key),
       adminHref: publicS3Url(d.s3Key),
       external: true,

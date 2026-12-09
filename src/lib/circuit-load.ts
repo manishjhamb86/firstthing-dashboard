@@ -259,7 +259,7 @@ export function describeExclusion(
   const formula =
     before !== null && x !== null
       ? after !== null
-        ? `Saving = (${top}) ÷ (${f2(before)} − ${f2(x)}) = ${pct === null ? "—" : `${pct.toFixed(1)}%`} — the saving on the ${replacedLikeLights(ex)} lights that were replaced.`
+        ? `Saving = (${top}) ÷ (${f2(before)} − ${f2(x)}) = ${pct === null ? "—" : `${pct.toFixed(2)}%`} — the saving on the ${replacedLikeLights(ex)} lights that were replaced.`
         : `Saving = (${top}) ÷ (${f2(before)} − ${f2(x)}) — measured on the ${replacedLikeLights(ex)} lights that were replaced.`
       : null;
   return { lines, formula, excludedKwh: x, savingPct: pct };

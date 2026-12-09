@@ -18,7 +18,6 @@ import { inspectionSummary } from "@/lib/inspection";
 import { Card, CardTitle, ChartPending, PageHeader, StatusChip } from "@/components/ui";
 import Link from "next/link";
 import { PORTAL_AUTHORITY_LABEL } from "@/lib/status-maps";
-import { DemoReportView } from "@/components/demo-report-view";
 import { OfferCard } from "./offer-card";
 import { StarShowcase } from "./star-showcase";
 import { OwnPaymentRating } from "@/components/own-payment-rating";
@@ -386,7 +385,7 @@ export default async function PortalHomePage() {
 
           const rupeesText = rupeesValue !== null ? `₹${Math.round(rupeesValue).toLocaleString("en-IN")}` : "—";
           const kwhText = kwhValue !== null ? `${Math.round(kwhValue).toLocaleString("en-IN")} kWh` : "—";
-          const pctText = pctValue !== null ? `${pctValue.toFixed(1)}%` : "—";
+          const pctText = pctValue !== null ? `${pctValue.toFixed(2)}%` : "—";
           const healthSummary = healthParts.length > 0 ? healthParts.join(", ") : "no meters or tanks yet";
 
           // The hero figure above is the latest BILLED month (the one an
@@ -479,7 +478,7 @@ export default async function PortalHomePage() {
                     {billedMonthLabel}
                   </strong>{" "}
                   — ₹{Math.round(billed.savedValue).toLocaleString("en-IN")}
-                  {billed.savingsPct !== null && ` (${billed.savingsPct.toFixed(1)}%)`} —{" "}
+                  {billed.savingsPct !== null && ` (${billed.savingsPct.toFixed(2)}%)`} —{" "}
                   <Link href="/portal/electricity" className="font-semibold underline">
                     month by month →
                   </Link>
@@ -491,7 +490,7 @@ export default async function PortalHomePage() {
               {currentMonthPct !== null && (
                 <p className="mb-6 text-[12.5px]" style={{ color: "var(--text-subtle)" }}>
                   <strong className="num" style={{ color: "var(--text-muted)" }}>
-                    {currentMonthPct.toFixed(1)}%
+                    {currentMonthPct.toFixed(2)}%
                   </strong>{" "}
                   so far in {currentMonthLabel} — not yet billed.
                 </p>
@@ -623,7 +622,7 @@ export default async function PortalHomePage() {
                         </p>
                       </div>
                       {c.savingsPct !== null && c.band && (
-                        <StatusChip tone={BAND_TONE[c.band]}>{c.savingsPct.toFixed(1)}% saved</StatusChip>
+                        <StatusChip tone={BAND_TONE[c.band]}>{c.savingsPct.toFixed(2)}% saved</StatusChip>
                       )}
                     </div>
                     <LightCountHistory stages={c.lightHistory} />
@@ -870,12 +869,15 @@ export default async function PortalHomePage() {
                 {all.length > 1 ? ` — ${dealLabel(report.pipeline.serviceLine, report.pipeline.dealScope)}` : ""}
               </CardTitle>
               <p className="mb-4 text-sm" style={{ color: "var(--text-muted)" }}>
-                Measured on the metered demo circuits, with the daily readings behind every figure.
+                Measured on the demo circuit
+                {` — ${report.measuredSavingsPct.toFixed(2)}% saved`}, with the daily readings behind every figure.
               </p>
-              <DemoReportView report={report} />
+              {/* One savings report (2026-12-09): the card links to the
+                  post-installation savings report rather than drawing a
+                  second, differently laid-out copy of it here. */}
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href={`/portal/reports/demo/${report.id}`} className="btn-secondary">
-                  Open &amp; download
+                  Open the savings report
                 </Link>
                 {reportDemos
                   .filter((d) => report.demoIds.includes(d.id))
@@ -886,11 +888,6 @@ export default async function PortalHomePage() {
                         <Link href={`/portal/reports/pre-install/${d.id}`} className="btn-secondary">
                           Pre-installation report{which}
                         </Link>
-                        {d.lightReplacementDate && (
-                          <Link href={`/portal/reports/post-install/${d.id}`} className="btn-secondary">
-                            Post-installation savings report{which}
-                          </Link>
-                        )}
                       </span>
                     );
                   })}

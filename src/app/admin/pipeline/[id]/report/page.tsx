@@ -7,6 +7,7 @@ import { requireAdminPage } from "@/lib/admin-permissions";
 import { Card, CardTitle, EmptyState, PageHeader, StatusChip } from "@/components/ui";
 import { DEMO_REPORT_STATUS, statusMeta } from "@/lib/status-maps";
 import { DemoReportView } from "@/components/demo-report-view";
+import { DemoSavingsDocs } from "@/components/demo-savings-docs";
 import { BLOCKER_MESSAGE, buildDemoReport } from "@/lib/demo-report";
 import { collectDemoReportInput } from "./actions";
 import { GenerateReportButton, ShareReportButton } from "./report-actions-client";
@@ -154,7 +155,12 @@ export default async function DemoReportPage({ params }: { params: Promise<{ id:
             )}
           </Card>
 
-          <DemoReportView report={latest} lightCountSource={collected?.lightCountSource} />
+          {/* One savings report (2026-12-09): the post-installation report of
+              each demo this version stands on — the same document the
+              society and the circuit page show. */}
+          {(await DemoSavingsDocs({ report: latest, backHref: `/admin/pipeline/${pipeline.id}`, embedded: true })) ?? (
+            <DemoReportView report={latest} lightCountSource={collected?.lightCountSource} />
+          )}
 
           {/* FEAT-020-AC-5 — a regenerated report never overwrites the one
               a society was already shown; earlier versions stay retrievable. */}

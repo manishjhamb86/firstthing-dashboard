@@ -214,14 +214,14 @@ export function LiveList({
                             {SERVICE_LINE_LABEL[c.serviceLine] ?? c.serviceLine}
                           </td>
                           <td className="num">
-                            {c.benchmarkPct != null ? `${c.benchmarkPct.toFixed(1)}%` : "—"}
+                            {c.benchmarkPct != null ? `${c.benchmarkPct.toFixed(2)}%` : "—"}
                           </td>
                           <td>
                             {c.measuredPct == null ? (
                               <span className="text-[var(--text-muted)]">awaiting readings</span>
                             ) : (
                               <StatusChip tone={c.warn ? "warn" : "ok"}>
-                                {c.measuredPct.toFixed(1)}%
+                                {c.measuredPct.toFixed(2)}%
                               </StatusChip>
                             )}
                           </td>
@@ -250,12 +250,12 @@ export function LiveList({
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]" style={{ color: "var(--text-muted)" }}>
                         <span>
-                          Benchmark <span className="num font-medium" style={{ color: "var(--text)" }}>{c.benchmarkPct != null ? `${c.benchmarkPct.toFixed(1)}%` : "—"}</span>
+                          Benchmark <span className="num font-medium" style={{ color: "var(--text)" }}>{c.benchmarkPct != null ? `${c.benchmarkPct.toFixed(2)}%` : "—"}</span>
                         </span>
                         {c.measuredPct == null ? (
                           <span>awaiting readings</span>
                         ) : (
-                          <StatusChip tone={c.warn ? "warn" : "ok"}>{c.measuredPct.toFixed(1)}% measured</StatusChip>
+                          <StatusChip tone={c.warn ? "warn" : "ok"}>{c.measuredPct.toFixed(2)}% measured</StatusChip>
                         )}
                         <span className="num">{c.days} day{c.days === 1 ? "" : "s"}</span>
                         <span className="num">{c.lastReading ? formatDate(c.lastReading) : "none yet"}</span>

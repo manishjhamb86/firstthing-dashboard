@@ -347,7 +347,7 @@ export function ConsumptionChart({
           const text = active.underReview
             ? `Under review · ${active.label}`
             : savedPct !== null
-              ? `${savedPct.toFixed(0)}% saved · ${active.label}`
+              ? `${savedPct.toFixed(2)}% saved · ${active.label}`
               : `${active.kWh.toFixed(1)} kWh · ${active.label}`;
           const tone = active.underReview ? "warn" : "ok";
           const bubbleW = Math.min(210, Math.max(104, text.length * 6.3 + 24));
@@ -426,7 +426,7 @@ export function ConsumptionChart({
                     before FirsThing{" "}
                     <span className="num">{shown.baseline.toFixed(2)} kWh</span> — saved{" "}
                     <span className="num">
-                      {(((shown.baseline - shown.kWh) / shown.baseline) * 100).toFixed(1)}%
+                      {(((shown.baseline - shown.kWh) / shown.baseline) * 100).toFixed(2)}%
                     </span>
                   </span>
                 )}

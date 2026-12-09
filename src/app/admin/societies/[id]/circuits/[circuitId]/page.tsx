@@ -464,7 +464,7 @@ export default async function CircuitDetailPage({
           },
           {
             label: "Benchmark",
-            value: circuit.benchmarkSavingsPct === null ? "—" : `${circuit.benchmarkSavingsPct.toFixed(1)}%`,
+            value: circuit.benchmarkSavingsPct === null ? "—" : `${circuit.benchmarkSavingsPct.toFixed(2)}%`,
             unit: circuit.benchmarkSavingsPct === null ? "not confirmed" : agreedPending ? "agreed, demo pending" : "fixed for the term",
           },
         ].map((f) => (
@@ -902,7 +902,7 @@ export default async function CircuitDetailPage({
                 {resolvedReviews.map((r) => (
                   <tr key={r.id}>
                     <td className="num">{r.occurrence}</td>
-                    <td className="num">{r.measuredSavingsPct.toFixed(1)}%</td>
+                    <td className="num">{r.measuredSavingsPct.toFixed(2)}%</td>
                     <td>{r.resolution ? RESOLUTION_LABEL[r.resolution] : "—"}</td>
                     <td className="text-[var(--text-muted)]">{r.resolutionNote ?? "—"}</td>
                     <td className="text-[var(--text-muted)]">

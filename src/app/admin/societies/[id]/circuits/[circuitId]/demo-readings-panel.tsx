@@ -290,7 +290,7 @@ export function DemoReadingsPanel({
                           ? `${(((d.kWh - theoretical) / theoretical) * 100).toFixed(1)}%`
                           : "—"
                         : baseline
-                          ? `${savingsPct(baseline, d.kWh, exclusion)?.toFixed(1) ?? "—"}%`
+                          ? `${savingsPct(baseline, d.kWh, exclusion)?.toFixed(2) ?? "—"}%`
                           : "—";
                     return (
                       <tr key={d.id} style={d.excluded ? { opacity: 0.6 } : undefined}>

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireAdminPage } from "@/lib/admin-permissions";
 import { BackButton } from "@/components/back-button";
 import { DemoReportDocument } from "@/components/demo-report-document";
+import { DemoSavingsDocs } from "@/components/demo-savings-docs";
 import { reportTitle } from "@/lib/report-title";
 import { PrintInspectionButton } from "@/app/portal/inspection/[id]/print-button";
 
@@ -33,6 +34,11 @@ export default async function AdminDemoReportPrintPage({ params }: { params: Pro
   const { id, reportId } = await params;
   const report = await load(id, reportId);
   if (!report) notFound();
+  // One savings report (2026-12-09): the post-installation report of each
+  // demo this report stands on. A report naming no demo with its lights
+  // replaced keeps its older layout.
+  const docs = await DemoSavingsDocs({ report, backHref: `/admin/pipeline/${id}/report` });
+  if (docs) return docs;
 
   return (
     <div className="print-doc mx-auto max-w-[1100px]">

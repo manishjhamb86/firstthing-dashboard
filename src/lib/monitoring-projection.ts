@@ -275,7 +275,7 @@ export async function projectCircuitMonitoring(circuitId: string, actorId: strin
     const hourClass = classifyDayHours({ hourlyPresent: d.present, intervalCount: null }, operating, scheduleOf(circuit.workingHours));
     const partial = hourClass.dayClass === "partial";
     const overridden = overrideByDay.has(t);
-    const pct = !partial && baseline !== null ? savingsPct(baseline, kWh, exclusion) : null;
+    const pct = !partial && baseline !== null ? savingsPct(baseline, kWh, exclusion, date) : null;
     const anomalyFlag = pct !== null && (pct > SAVINGS_SUSPECT_ABOVE || pct < 0);
     if (anomalyFlag) summary.flagged++;
     const prior = existingByDay.get(t);

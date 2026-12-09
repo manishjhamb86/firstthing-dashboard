@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format-date";
 // CON-45 — the circuit's load inventory, the theoretical daily figure, and
 // the one colour system every reading row in the product uses.
 //
@@ -35,6 +36,13 @@ export type LoadItem = {
   replacementCount?: number | null;
   /** For explanations. */
   name?: string;
+  /**
+   * Dated changes to fittings kept on the circuit (2026-12-09, user-asked: "9
+   * × 12 W became 5 × 24 W"). From each change's date the kept part of this
+   * line is that count, wattage and hours. Applies to fittings unlike the
+   * replaced ones, whose draw is their rated one.
+   */
+  keptFrom?: { from: Date; count: number; wattage: number; hoursPerDay: number }[];
   /**
    * After the full installation (2026-09-27): how many of this line's KEPT
    * fixtures are still kept, and how many were taken off the circuit. Absent
@@ -92,6 +100,8 @@ export type Exclusion = {
   removedOther: { name: string; count: number; kWhPerDay: number }[];
   /** Kept fixtures replaced at the full installation — now counted as replaced lights. */
   replacedLater: { name: string; count: number }[];
+  /** Kept lines whose count or wattage changed on a date (exclusionAt). */
+  keptTimeline?: { name: string; count: number; kWhPerDay: number; changes: { from: Date; count: number; wattage: number; hoursPerDay: number }[] }[];
 };
 
 export const NO_EXCLUSION: Exclusion = {
@@ -121,6 +131,7 @@ export function exclusionOf(items: LoadItem[]): Exclusion {
   const replacedLater = new Map<string, { name: string; count: number }>();
   const keptOther: Exclusion["keptOther"] = [];
   const removedOther: Exclusion["removedOther"] = [];
+  const keptTimeline: NonNullable<Exclusion["keptTimeline"]> = [];
   const add = (m: Map<string, { name: string; count: number }>, name: string, n: number) => {
     if (n <= 0) return;
     m.set(name, { name, count: (m.get(name)?.count ?? 0) + n });
@@ -147,6 +158,9 @@ export function exclusionOf(items: LoadItem[]): Exclusion {
       if (k > 0) {
         fixedKwh += kwh(k, i);
         keptOther.push({ name, count: k, kWhPerDay: kwh(k, i) });
+        if (i.keptFrom && i.keptFrom.length > 0) {
+          keptTimeline.push({ name, count: k, kWhPerDay: kwh(k, i), changes: [...i.keptFrom].sort((a, b) => a.from.getTime() - b.from.getTime()) });
+        }
       }
       if (r > 0) {
         removedFixedKwh += kwh(r, i);
@@ -167,6 +181,37 @@ export function exclusionOf(items: LoadItem[]): Exclusion {
     removedLike: [...removedLike.values()],
     removedOther,
     replacedLater: [...replacedLater.values()],
+    ...(keptTimeline.length > 0 ? { keptTimeline } : {}),
+  };
+}
+
+/**
+ * The kept fittings as they stood on `at` (2026-12-09): each kept line with a
+ * change effective on or before that day takes the change's count, wattage
+ * and hours. `shift` is how much their draw moved from what the demo measured
+ * — the meter sees kept fittings before and after, so the before figure moves
+ * by the same amount and only the replaced lights' share stays as measured.
+ */
+export function exclusionAt(ex: Exclusion | undefined, at: Date | string | null | undefined): { ex: Exclusion | undefined; shift: number } {
+  if (!ex?.keptTimeline || ex.keptTimeline.length === 0 || at == null) return { ex, shift: 0 };
+  const t = (typeof at === "string" ? new Date(at) : at).getTime();
+  let shift = 0;
+  const replaced = new Map<string, { count: number; kWhPerDay: number }>();
+  for (const line of ex.keptTimeline) {
+    const c = [...line.changes].reverse().find((x) => x.from.getTime() <= t);
+    if (!c) continue;
+    const now = (c.count * c.wattage * c.hoursPerDay) / 1000;
+    shift += now - line.kWhPerDay;
+    replaced.set(line.name, { count: c.count, kWhPerDay: now });
+  }
+  if (replaced.size === 0) return { ex, shift: 0 };
+  return {
+    ex: {
+      ...ex,
+      fixedKwh: ex.fixedKwh + shift,
+      keptOther: ex.keptOther.map((k) => (replaced.has(k.name) ? { name: k.name, ...replaced.get(k.name)! } : k)),
+    },
+    shift,
   };
 }
 
@@ -219,6 +264,19 @@ export function describeExclusion(
     lines.push(
       `${what} ${one(ex.keptOther) ? "stays" : "stay"} on the circuit and ${one(ex.keptOther) ? "is" : "are"} not what was replaced, so ${one(ex.keptOther) ? "its" : "their"} rated draw comes off: ${f2(ex.fixedKwh)} kWh/day (count × watts × hours).`,
     );
+  }
+  for (const line of ex.keptTimeline ?? []) {
+    let was = line.kWhPerDay;
+    let wasWhat = `${line.count} × ${line.name}`;
+    for (const c of line.changes) {
+      const now = (c.count * c.wattage * c.hoursPerDay) / 1000;
+      const delta = now - was;
+      lines.push(
+        `From ${formatDate(c.from)} the kept ${line.name} ${line.count === 1 ? "is" : "are"} ${c.count} × ${c.wattage} W for ${c.hoursPerDay} h = ${f2(now)} kWh/day, in place of ${wasWhat} (${f2(was)} kWh/day). From that day ${f2(now)} kWh/day comes off, and the before figure moves by ${delta >= 0 ? "+" : "−"}${f2(Math.abs(delta))} kWh/day, because the meter now measures that draw instead.`,
+      );
+      was = now;
+      wasWhat = `${c.count} × ${c.wattage} W`;
+    }
   }
   if (keptLikeCount > 0) {
     // Named by count and kind, never "N of the <all lights> <one kind>"
@@ -278,6 +336,11 @@ export const EXCLUSION_DEVICE_SELECT = {
   keptRemovedCount: true,
   keptRecordedAt: true,
   deviceType: { select: { name: true } },
+  keptChanges: {
+    where: { voidedAt: null },
+    select: { effectiveDate: true, count: true, wattage: true, hoursPerDay: true, voidedAt: true },
+    orderBy: { effectiveDate: "asc" },
+  },
 } as const;
 
 /**
@@ -302,6 +365,7 @@ export function exclusionFromDevices(
     keptRemovedCount?: number | null;
     keptRecordedAt?: Date | null;
     deviceType?: { name: string } | null;
+    keptChanges?: { effectiveDate: Date; count: number; wattage: number; hoursPerDay: number; voidedAt: Date | null }[];
   }[],
   view: ExclusionView = "demo",
 ): Exclusion {
@@ -315,6 +379,9 @@ export function exclusionFromDevices(
         deviceTypeId: r.deviceTypeId,
         replacementCount: r.replacementCount,
         name: r.deviceType?.name,
+        keptFrom: (r.keptChanges ?? [])
+          .filter((c) => !c.voidedAt)
+          .map((c) => ({ from: c.effectiveDate, count: c.count, wattage: c.wattage, hoursPerDay: c.hoursPerDay })),
       };
       if (view === "monitoring" && r.keptRecordedAt) {
         const atDemo = keptAtDemoOf(item);
@@ -516,8 +583,11 @@ export const r2 = (n: number) => Math.round(n * 100) / 100;
  * (22.54 − 8.92) ÷ (22.54 − 1.30) = 64.12%, never unseen 22.539 / 8.923 /
  * 1.296 giving 64.09% beside a formula that reads 64.12.
  */
-export function savingsFromPrinted(beforeKwh: number, afterKwh: number, ex?: Exclusion): number | null {
-  const before = r2(beforeKwh);
+export function savingsFromPrinted(beforeKwh: number, afterKwh: number, exclusion?: Exclusion, at?: Date | string | null): number | null {
+  // Kept fittings changed on a date: their draw and the before figure move
+  // together from that day (exclusionAt).
+  const { ex, shift } = exclusionAt(exclusion, at);
+  const before = r2(beforeKwh + shift);
   const kept = r2(excludedKwhAt(before, ex));
   const comparable = r2(comparableBaseline(before, ex));
   const replaced = before - kept;
@@ -526,8 +596,8 @@ export function savingsFromPrinted(beforeKwh: number, afterKwh: number, ex?: Exc
   return ((comparable - r2(afterKwh)) / replaced) * 100;
 }
 
-export function savingsPct(baselineKwh: number, dayKwh: number, ex?: Exclusion): number | null {
-  return savingsFromPrinted(baselineKwh, dayKwh, ex);
+export function savingsPct(baselineKwh: number, dayKwh: number, ex?: Exclusion, at?: Date | string | null): number | null {
+  return savingsFromPrinted(baselineKwh, dayKwh, ex, at);
 }
 
 export function savingsBand(pct: number): SavingsBand {
@@ -959,19 +1029,24 @@ export function periodSavingsSummary(
   // One baseline over the whole period (the usual case): worked from the
   // printed average and baseline, so the report's own figures reproduce it.
   const baselines = new Set(live.map((d) => resolve(d.date)));
-  if (avg !== null && baselines.size === 1) {
+  // Kept fittings changed during the period: worked day by day instead.
+  const keptChangeInPeriod =
+    !!ex?.keptTimeline && new Set(live.map((d) => exclusionAt(ex, d.date ?? null).shift)).size > 1;
+  if (avg !== null && baselines.size === 1 && !keptChangeInPeriod) {
     const b = [...baselines][0];
-    const pct = b === null ? null : savingsFromPrinted(b, avg, ex);
+    const pct = b === null ? null : savingsFromPrinted(b, avg, ex, live[0]?.date ?? null);
     return { averageKwh: avg, savingsPct: pct, band: pct === null ? null : savingsBand(pct), warn: pct !== null && pct < SAVINGS_WARN_BELOW };
   }
   let savedSum = 0;
   let replacedSum = 0;
   for (const d of live) {
-    const b = resolve(d.date);
-    if (b === null) continue;
-    const replaced = b - excludedKwhAt(b, ex);
+    const b0 = resolve(d.date);
+    if (b0 === null) continue;
+    const { ex: exd, shift } = exclusionAt(ex, d.date ?? null);
+    const b = b0 + shift;
+    const replaced = b - excludedKwhAt(b, exd);
     if (replaced <= 0) continue;
-    savedSum += comparableBaseline(b, ex) - d.kWh;
+    savedSum += comparableBaseline(b, exd) - d.kWh;
     replacedSum += replaced;
   }
   if (replacedSum <= 0) {

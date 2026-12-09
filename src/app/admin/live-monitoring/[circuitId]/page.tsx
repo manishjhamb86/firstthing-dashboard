@@ -134,7 +134,7 @@ export default async function LiveMonitoringCircuitPage({
           .filter((r) => monitoringStart === null || r.date.getTime() >= monitoringStart.getTime())
           .map((r) => {
             const b = savingsBaselineAt(circuit, r.date);
-            const pct = b === null ? null : savingsPct(b, r.kWh, exclusion);
+            const pct = b === null ? null : savingsPct(b, r.kWh, exclusion, r.date);
             return {
               id: r.id,
               date: r.date.toISOString().slice(0, 10),

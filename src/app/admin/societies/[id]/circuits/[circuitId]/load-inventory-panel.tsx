@@ -14,6 +14,7 @@ import {
   updateCircuitDevice,
 } from "./inventory-actions";
 import { removeExcludedDeviceLine } from "./rescale-actions";
+import { KeptChangeList, RecordKeptChange, type KeptChangeDTO } from "./kept-change-controls";
 
 export type InventoryLine = {
   id: string;
@@ -41,6 +42,8 @@ export type InventoryLine = {
    *  commissioning — distinct from a demo-era kept/excluded line, which
    *  this is not: it never existed on the circuit at the demo. */
   addedViaRescaleDate: string | null;
+  /** Dated changes to a kept line's count, wattage or hours (2026-12-09). */
+  keptChanges?: KeptChangeDTO[];
 };
 
 export type CatalogOption = { id: string; name: string; defaultWattage: number | null };
@@ -402,7 +405,12 @@ function LineRow({
         {line.addedViaRescaleDate
           ? `Added ${line.addedViaRescaleDate} via a light-count change — excluded from this benchmark`
           : line.excluded
-          ? "Kept — not replaced; left out of the saving"
+          ? (
+            <>
+              Kept — not replaced; left out of the saving
+              <KeptChangeList changes={line.keptChanges ?? []} canAct={canCorrect} />
+            </>
+          )
           : line.replacementName
           ? `${line.replacementUnitsInstalled ?? line.replacementCount ?? line.count} × ${line.replacementName}${line.replacementWattage ? ` (${line.replacementWattage}W)` : ""}${
               line.replacementCount != null && line.replacementCount < line.count ? ` · ${line.count - line.replacementCount} kept` : ""
@@ -423,6 +431,7 @@ function LineRow({
             {/* Any excluded/kept line — never a normal replaced line, which
                 stays Correct-only (2026-10-26: widened from rescale-added
                 lines only, see RemoveExcludedLine's own comment). */}
+            {line.excluded && <RecordKeptChange line={line} />}
             {line.excluded && <RemoveExcludedLine line={line} />}
           </span>
         </td>

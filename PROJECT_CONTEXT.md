@@ -10346,3 +10346,22 @@ The production run is still waiting on the user's go-ahead.
 - `loadRescaleMismatches` reads live which entries' stored baseline differs from the formula.
 - **Apply corrected figure** (main admin account; `applyRescaleRecompute`) updates one entry, logs the old figure, resyncs the circuit and re-derives its published months.
 - A standing notification ("Light-count figures to fix") stays in the bell until the list is empty.
+
+## Kept fittings can change on a date (2026-12-09) — user-asked
+
+"What if those 9 surface lights change — count and wattage, any of it or both? Since the day it changes the
+system should use the updated count and wattage after that date. Like 9 × 12 W becoming 5 × 24 W."
+`KeptFittingChange` (migration `20261209150000_kept_fitting_changes`, additive): a dated, voidable change to a
+kept line's count, wattage and hours; the line itself is never edited, so every day before the change keeps the
+old draw. `exclusionAt(ex, at)` in `circuit-load.ts` applies the latest change on or before a day: the kept line
+comes off at its new draw and the before figure moves by the same shift (new − old), because the meter now
+measures that draw instead — the replaced lights' share is unchanged. Every per-day saving passes its date
+(`savingsPct`/`savingsFromPrinted(…, at)`: monthly report, live monitoring, monitoring projection flags, invoice
+day classification, the portal's month view); `EXCLUSION_DEVICE_SELECT` carries the live changes so every reader
+gets them. The demo's own figures never move (they take no date). Only a kept line of a kind that was not also
+replaced takes a change — a kept line of the replaced kind is a share of the meter, corrected on the replacement
+(`refuseKeptFittingChange`, tested). Not before the lights were replaced, not in the future, one per day, a note
+required. Load inventory → kept line → **Record a change** / **Void** (operations lead), logged in the change
+log; figures resync and published months re-derive from the change's month. `describeExclusion` explains each
+change ("From 01-Dec-2026 the kept Ramp light 12W are 5 × 24 W for 12 h = 1.44 kWh/day, in place of …").
+Verified 10/10 in a browser on dev (fixture demo removed afterwards).

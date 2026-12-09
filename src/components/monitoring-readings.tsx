@@ -64,7 +64,7 @@ export function MonitoringReadings({
     counted.length > 0 && counted.every((d) => d.baseline !== null)
       ? counted.reduce((n, d) => n + (d.baseline ?? 0), 0) / counted.length
       : null;
-  const saved = avg !== null && baselineAvg ? savingsPct(baselineAvg, avg, exclusion) : null;
+  const saved = avg !== null && baselineAvg ? savingsPct(baselineAvg, avg, exclusion, lastDay) : null;
   const ceiling = (b: number | null) => (b !== null && benchmarkPct !== null ? benchmarkCeiling(b, benchmarkPct, exclusion) : null);
 
   if (sorted.length === 0) {

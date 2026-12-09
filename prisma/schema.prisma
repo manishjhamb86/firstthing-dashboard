@@ -719,6 +719,8 @@ model AdminUser {
 
   @@map("admin_users")
   storedDocumentsReviewed StoredDocument[] @relation("StoredDocumentReviewedBy")
+  keptFittingChangesRecorded KeptFittingChange[] @relation("KeptFittingChangeRecordedBy")
+  keptFittingChangesVoided   KeptFittingChange[] @relation("KeptFittingChangeVoidedBy")
 }
 
 // ── Deal & pipeline (COMP-01), MS-03 scope only ──────────────────────────
@@ -3928,6 +3930,7 @@ model CircuitDevice {
   @@index([demoId])
   @@index([addedViaRescaleEventId])
   @@map("circuit_devices")
+  keptChanges KeptFittingChange[]
 }
 
 // ── CAP — water tank monitoring (user-specified 2026-08-25) ────────────────
@@ -6454,4 +6457,30 @@ model DocumentAiReading {
   storedDocument StoredDocument @relation(fields: [storedDocumentId], references: [id], onDelete: Cascade)
 
   @@map("document_ai_readings")
+}
+
+/// A change to fittings kept on a circuit unreplaced (2026-12-09, user-asked:
+/// "9 × 12 W became 5 × 24 W"). From `effectiveDate` the kept part of the line
+/// is this count, wattage and hours: its draw comes off the saving and the
+/// before figure moves by the same amount. Never edited — voided with a reason.
+model KeptFittingChange {
+  id              String    @id @default(cuid())
+  circuitDeviceId String    @map("circuit_device_id")
+  effectiveDate   DateTime  @map("effective_date")
+  count           Int
+  wattage         Float
+  hoursPerDay     Float     @map("hours_per_day")
+  note            String
+  recordedById    String    @map("recorded_by_id")
+  recordedAt      DateTime  @default(now()) @map("recorded_at")
+  voidedAt        DateTime? @map("voided_at")
+  voidedById      String?   @map("voided_by_id")
+  voidReason      String?   @map("void_reason")
+
+  device     CircuitDevice @relation(fields: [circuitDeviceId], references: [id], onDelete: Cascade)
+  recordedBy AdminUser     @relation("KeptFittingChangeRecordedBy", fields: [recordedById], references: [id])
+  voidedBy   AdminUser?    @relation("KeptFittingChangeVoidedBy", fields: [voidedById], references: [id])
+
+  @@index([circuitDeviceId, effectiveDate])
+  @@map("kept_fitting_changes")
 }

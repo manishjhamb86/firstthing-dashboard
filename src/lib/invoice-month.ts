@@ -152,7 +152,7 @@ export function classifyDay(day: DayReading, baselineKwhPerDay: number, ex?: Exc
       if (hours !== null && hours < FULL_DAY_HOURS) return "partial";
     }
   }
-  const savings = baselineKwhPerDay > 0 ? (savingsPct(baselineKwhPerDay, day.kWh, ex) ?? 0) : 0;
+  const savings = baselineKwhPerDay > 0 ? (savingsPct(baselineKwhPerDay, day.kWh, ex, day.date) ?? 0) : 0;
   if (savings > SAVINGS_SUSPECT_ABOVE) return "suspect";
   return "complete";
 }

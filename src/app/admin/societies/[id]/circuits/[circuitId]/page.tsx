@@ -139,6 +139,10 @@ export default async function CircuitDetailPage({
           deviceType: { select: { name: true } },
           replacementType: { select: { name: true } },
           addedViaRescaleEvent: { select: { effectiveDate: true } },
+          keptChanges: {
+            orderBy: { effectiveDate: "asc" },
+            include: { recordedBy: { select: { name: true, email: true } }, voidedBy: { select: { name: true, email: true } } },
+          },
         },
       },
       demos: {
@@ -293,6 +297,16 @@ export default async function CircuitDetailPage({
     // user-caught: both were shown with the same "kept, not replaced"
     // wording, which is wrong for one that never existed at commissioning).
     addedViaRescaleDate: l.addedViaRescaleEvent ? formatDate(l.addedViaRescaleEvent.effectiveDate) : null,
+    keptChanges: l.keptChanges.map((c) => ({
+      id: c.id,
+      from: formatDate(c.effectiveDate),
+      count: c.count,
+      wattage: c.wattage,
+      hoursPerDay: c.hoursPerDay,
+      note: c.note,
+      by: c.recordedBy.name ?? c.recordedBy.email,
+      voided: c.voidedAt ? { at: formatDate(c.voidedAt), by: c.voidedBy?.name ?? c.voidedBy?.email ?? "—", reason: c.voidReason ?? "" } : null,
+    })),
   }));
   const theoretical = circuit.devices.length > 0 ? theoreticalDailyKwh(circuit.devices) : null;
   const anyMeterInstalled = circuit.demos.some((d) => d.meterInstalledAt !== null);

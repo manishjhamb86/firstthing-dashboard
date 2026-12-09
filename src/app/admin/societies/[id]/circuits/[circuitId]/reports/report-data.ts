@@ -89,6 +89,7 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
         include: {
           deviceType: { select: { name: true } },
           replacementType: { select: { name: true } },
+          keptChanges: { where: { voidedAt: null }, orderBy: { effectiveDate: "asc" } },
         },
       },
       rescaleEvents: true,
@@ -162,7 +163,7 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
       vBand = v.band;
     } else if (phase === "post") {
       const b = baselineFor(r.date);
-      sPct = b === null ? null : savingsPct(b, r.kWh, exclusion);
+      sPct = b === null ? null : savingsPct(b, r.kWh, exclusion, r.date);
       sBand = sPct === null ? null : savingsBand(sPct);
     }
     return {

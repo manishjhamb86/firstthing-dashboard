@@ -1723,7 +1723,7 @@ export function KeptOutcomeCard({ pipelineId, lines, live }: { pipelineId: strin
       <p className="text-sm text-[var(--text-muted)]">
         During the demo these fittings were left on the circuit, not replaced by FirsThing, so their consumption was
         taken off before the saving was worked out. Record what became of them at the full installation. Only lights{" "}
-        <strong>FirsThing</strong> replaced with our own lights count in the saving; anything else stays not ours and
+        <strong>FirsThing</strong>{" "}replaced with our own lights count in the saving; anything else stays not ours and
         its consumption keeps being taken off. If the society or someone else swapped them for other fittings, they
         are still not ours: leave 0 here and record the new count and wattage as a change on the circuit&rsquo;s load
         inventory.

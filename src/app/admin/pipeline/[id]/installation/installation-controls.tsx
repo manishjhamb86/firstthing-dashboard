@@ -1694,7 +1694,10 @@ export function KeptOutcomeCard({ pipelineId, lines, live }: { pipelineId: strin
         l.deviceId,
         {
           still: l.recorded ? l.recorded.removed === 0 : true,
-          replaced: String(l.recorded ? l.recorded.replaced : l.kept),
+          // Defaults to 0 (2026-12-09): it used to default to every kept
+          // fitting, so saving the form untouched recorded them all as
+          // replaced by FirsThing — how two lines on production got there.
+          replaced: String(l.recorded ? l.recorded.replaced : 0),
         },
       ]),
     ) as Record<string, { still: boolean; replaced: string }>,
@@ -1704,13 +1707,13 @@ export function KeptOutcomeCard({ pipelineId, lines, live }: { pipelineId: strin
   const [pending, startTransition] = useTransition();
 
   const outcome = (l: KeptLine) => {
-    if (!l.recorded) return "not recorded — still deducted as at the demo";
+    if (!l.recorded) return "not recorded yet — still treated as not ours, their consumption taken off as at the demo";
     const { replaced, removed } = l.recorded;
     const stillKept = l.kept - replaced - removed;
     const parts = [
-      replaced > 0 ? `${replaced} replaced with energy-saving lights` : null,
+      replaced > 0 ? `${replaced} replaced by FirsThing with our lights — counted in the saving, no longer taken off` : null,
       removed > 0 ? `${removed} taken off the circuit` : null,
-      stillKept > 0 ? `${stillKept} still kept` : null,
+      stillKept > 0 ? `${stillKept} still on the circuit, not ours — their consumption is taken off` : null,
     ].filter(Boolean);
     return parts.join(" · ");
   };
@@ -1718,9 +1721,12 @@ export function KeptOutcomeCard({ pipelineId, lines, live }: { pipelineId: strin
   return (
     <div className="space-y-3">
       <p className="text-sm text-[var(--text-muted)]">
-        During the demo these fixtures were left on the circuit and deducted from its saving. Record what became of
-        them at the full installation — from the billing start, replaced ones count in full and are no longer
-        deducted.
+        During the demo these fittings were left on the circuit, not replaced by FirsThing, so their consumption was
+        taken off before the saving was worked out. Record what became of them at the full installation. Only lights{" "}
+        <strong>FirsThing</strong> replaced with our own lights count in the saving; anything else stays not ours and
+        its consumption keeps being taken off. If the society or someone else swapped them for other fittings, they
+        are still not ours: leave 0 here and record the new count and wattage as a change on the circuit&rsquo;s load
+        inventory.
       </p>
       {!open ? (
         <>
@@ -1775,9 +1781,9 @@ export function KeptOutcomeCard({ pipelineId, lines, live }: { pipelineId: strin
                 </div>
                 {r.still ? (
                   <Field
-                    label="How many were replaced with energy-saving lights?"
+                    label="How many did FirsThing replace with our own lights?"
                     htmlFor={`kept-replaced-${l.deviceId}`}
-                    hint={`0 to ${l.kept}. For something that is not a light (a fan, a TV), or lights kept as they were, 0 — those stay deducted.`}
+                    hint={`0 to ${l.kept}. These then count in the saving and stop being taken off. Lights kept as they were, lights the society swapped for its own, or anything that is not a light: 0 — they stay not ours and their consumption keeps being taken off.`}
                   >
                     <input
                       id={`kept-replaced-${l.deviceId}`}

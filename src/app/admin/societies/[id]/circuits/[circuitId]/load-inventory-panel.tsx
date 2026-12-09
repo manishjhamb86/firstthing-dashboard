@@ -47,6 +47,8 @@ export type InventoryLine = {
   keptChanges?: KeptChangeDTO[];
   /** The full installation recorded none of this kept line left on the circuit. */
   keptNoneAfterInstallation?: boolean;
+  /** What the full installation recorded about this kept line, in words; null when not recorded. */
+  keptOutcome?: string | null;
 };
 
 export type CatalogOption = { id: string; name: string; defaultWattage: number | null };
@@ -410,11 +412,12 @@ function LineRow({
           : line.excluded
           ? (
             <>
-              Kept — not replaced; left out of the saving
+              Kept at the demo — not replaced by FirsThing, so its consumption is taken off the saving
+              {line.keptOutcome && <span className="mt-1 block text-xs">At the full installation: {line.keptOutcome}</span>}
               <KeptChangeList changes={line.keptChanges ?? []} canAct={canCorrect} />
               {line.keptNoneAfterInstallation && (line.keptChanges ?? []).some((c) => !c.voided) && (
                 <span className="mt-1 block text-xs" style={{ color: "var(--warn-fg)" }}>
-                  The full installation recorded these as replaced or taken off, so the change above is not applied to the monthly figures. Correct the kept-fittings record on the installation page if they are still on the circuit or were swapped for fittings that are not ours.
+                  This change is not applied to the monthly figures: the installation page records these as {line.keptOutcome ?? "replaced or taken off"}, so none of them is treated as not ours. If FirsThing did not replace them, change that record on the deal&rsquo;s installation page (Fixtures kept during the demo → Change what was recorded → 0 replaced by FirsThing).
                 </span>
               )}
             </>

@@ -15,6 +15,8 @@ export type KeptChangeInput = {
   /** What the full installation recorded about this kept line: how many are
    *  still on the circuit unreplaced. Null when nothing is recorded yet. */
   keptAfterInstallation: number | null;
+  /** What the full installation recorded, to say it in words when refusing. */
+  installationRecord?: { replaced: number; removed: number; at: Date | null } | null;
   /** Device types replaced elsewhere on the circuit (the "like" lights). */
   replacedTypeIds: string[];
   lightReplacementDate: Date | null;
@@ -36,7 +38,13 @@ export function refuseKeptFittingChange(i: KeptChangeInput): string | null {
     return "These kept fittings are the same kind as the lights that were replaced, so their share comes from what the meter measured. Correct the count on the replacement instead.";
   }
   if (i.keptAfterInstallation === 0) {
-    return "The full installation recorded these fittings as replaced or taken off, so nothing of them is kept on the circuit for a change to apply to. If they are in fact still on the circuit (or were swapped for other fittings that are not ours), correct the kept-fittings record on the installation page first.";
+    const r = i.installationRecord;
+    const what = !r
+      ? "replaced or taken off"
+      : [r.replaced > 0 ? `${r.replaced} replaced by FirsThing with our own lights` : null, r.removed > 0 ? `${r.removed} taken off the circuit` : null]
+          .filter(Boolean)
+          .join(" and ");
+    return `The installation page records these fittings as ${what}, so from the billing start none of them is treated as not ours and there is nothing to apply a change to. If FirsThing did not replace them (for example the society swapped them for its own lights), open the deal's installation page → Fixtures kept during the demo → Change what was recorded, set FirsThing-replaced to 0, save, then record this change.`;
   }
   if (!i.effectiveDate || Number.isNaN(i.effectiveDate.getTime())) return "Give the date the change happened.";
   if (day(i.effectiveDate) > day(i.today)) return "The change cannot be dated in the future.";

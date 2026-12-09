@@ -10393,3 +10393,15 @@ user's three steps: our lights before (22.54 − 1.30 = 21.24 for 44, ÷ 44 × 5
 lights (11.66 − 2.88 = 8.78), saved and the percentage (15.84 ÷ 24.62 = 64.34%). The headline sentence and the
 baseline tile read the same "our lights" figures. Printed (two-decimal) figures throughout, so the words equal
 `savingsFromPrinted`'s result. The 9 ramp lights stay 12 W × 12 h on production (checked; never changed).
+
+**2026-12-10 — the kept-fittings record said one thing and meant another (user-caught).** The installation page's
+"How many were replaced with energy-saving lights?" opened PREFILLED with every kept fitting, so saving it untouched
+recorded them all as replaced by FirsThing, which moves them into the saving and stops taking them off. Both
+outcomes on production match that default: Arihant Arden's 9 ramp lights (09-Dec) and Aditya Mega City's 7 street
+lights (27-Sep). The user read "replaced with energy-saving lights" as the society's own swap. Now: the field
+defaults to 0 and asks "How many did FirsThing replace with our own lights?", saying lights the society swapped stay
+not ours (record them as a dated change); the summary says what each outcome does ("replaced by FirsThing — counted
+in the saving, no longer taken off" / "still on the circuit, not ours — consumption taken off"); the circuit's
+inventory line shows both the demo record and the installation record; the dated-change refusal names the record
+and the exact place to change it; and the installation form refuses to record none kept while a dated change is on
+record. Data not changed — the two records are the user's to correct.

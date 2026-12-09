@@ -297,6 +297,18 @@ export default async function CircuitDetailPage({
     // user-caught: both were shown with the same "kept, not replaced"
     // wording, which is wrong for one that never existed at commissioning).
     addedViaRescaleDate: l.addedViaRescaleEvent ? formatDate(l.addedViaRescaleEvent.effectiveDate) : null,
+    keptOutcome: l.keptRecordedAt
+      ? [
+          (l.keptReplacedCount ?? 0) > 0 ? `${l.keptReplacedCount} replaced by FirsThing with our lights (counted in the saving, no longer taken off)` : null,
+          (l.keptRemovedCount ?? 0) > 0 ? `${l.keptRemovedCount} taken off the circuit` : null,
+          (() => {
+            const still = l.count - (l.replacementCount ?? 0) - (l.keptReplacedCount ?? 0) - (l.keptRemovedCount ?? 0);
+            return still > 0 ? `${still} still on the circuit, not ours (consumption taken off)` : null;
+          })(),
+        ]
+          .filter(Boolean)
+          .join(" · ") + ` — recorded ${formatDate(l.keptRecordedAt)}`
+      : null,
     keptNoneAfterInstallation:
       l.keptRecordedAt !== null && l.count - (l.replacementCount ?? 0) - (l.keptReplacedCount ?? 0) - (l.keptRemovedCount ?? 0) <= 0,
     keptChanges: l.keptChanges.map((c) => ({

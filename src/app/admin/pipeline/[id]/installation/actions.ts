@@ -1113,6 +1113,8 @@ export async function recordKeptOutcome(
       keptReplacedCount: true,
       keptRemovedCount: true,
       keptRecordedAt: true,
+      deviceType: { select: { name: true } },
+      keptChanges: { where: { voidedAt: null }, select: { effectiveDate: true } },
     },
   });
   if (devices.length !== ids.length) return { error: "A fixture line was not found on this deal's circuits." };
@@ -1136,6 +1138,15 @@ export async function recordKeptOutcome(
     const replaced = l.stillOnCircuit ? l.replacedCount : 0;
     if (!Number.isInteger(replaced) || replaced < 0 || replaced > kept) {
       return { error: `Replaced must be a whole number from 0 to the ${kept} kept.` };
+    }
+    // A dated change to these fittings (circuit → load inventory) says they
+    // are still on the circuit and not ours; recording none of them as kept
+    // would silently switch it off (2026-12-09).
+    if (replaced + (l.stillOnCircuit ? 0 : kept) >= kept && d.keptChanges.length > 0) {
+      logger.warn("installation.kept_outcome_refused", { actorId: admin.id, pipelineId, deviceId: d.id, refusal: "kept_change_on_record" });
+      return {
+        error: `The circuit's load inventory has a dated change to the kept ${d.deviceType.name} (from ${formatDate(d.keptChanges[0].effectiveDate)}), which says they are still on the circuit and not ours. Void that change first if FirsThing really replaced them or they were taken off.`,
+      };
     }
     writes.push({
       id: d.id,

@@ -88,6 +88,9 @@ export async function recordKeptFittingChange(input: {
     keptAfterInstallation: line.keptRecordedAt
       ? Math.max(0, line.count - (line.replacementCount ?? 0) - (line.keptReplacedCount ?? 0) - (line.keptRemovedCount ?? 0))
       : null,
+    installationRecord: line.keptRecordedAt
+      ? { replaced: line.keptReplacedCount ?? 0, removed: line.keptRemovedCount ?? 0, at: line.keptRecordedAt }
+      : null,
     replacedTypeIds,
     lightReplacementDate:
       line.circuit.demos

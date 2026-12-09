@@ -12,6 +12,9 @@
 export type KeptChangeInput = {
   /** The inventory line: only a kept line of a kind that was not replaced takes a change. */
   line: { excludedFromCalculation: boolean; deviceTypeId: string };
+  /** What the full installation recorded about this kept line: how many are
+   *  still on the circuit unreplaced. Null when nothing is recorded yet. */
+  keptAfterInstallation: number | null;
   /** Device types replaced elsewhere on the circuit (the "like" lights). */
   replacedTypeIds: string[];
   lightReplacementDate: Date | null;
@@ -31,6 +34,9 @@ export function refuseKeptFittingChange(i: KeptChangeInput): string | null {
   if (!i.line.excludedFromCalculation) return "Only fittings kept on the circuit, not replaced, can be changed here.";
   if (i.replacedTypeIds.includes(i.line.deviceTypeId)) {
     return "These kept fittings are the same kind as the lights that were replaced, so their share comes from what the meter measured. Correct the count on the replacement instead.";
+  }
+  if (i.keptAfterInstallation === 0) {
+    return "The full installation recorded these fittings as replaced or taken off, so nothing of them is kept on the circuit for a change to apply to. If they are in fact still on the circuit (or were swapped for other fittings that are not ours), correct the kept-fittings record on the installation page first.";
   }
   if (!i.effectiveDate || Number.isNaN(i.effectiveDate.getTime())) return "Give the date the change happened.";
   if (day(i.effectiveDate) > day(i.today)) return "The change cannot be dated in the future.";

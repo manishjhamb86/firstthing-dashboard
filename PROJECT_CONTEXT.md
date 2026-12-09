@@ -10371,3 +10371,13 @@ not 12).** A figure wrong from the start is a correction, not a dated change: `c
 lead, reason required, change log per field, the same demo-lock rule as Correct count) rewrites the line's watts
 and hours for every day, resyncs the figures and re-derives published months from the replacement month. "Record
 a change" stays for fittings that really changed on a date. Verified on dev (preview 2.59 kWh/day, saved, logged).
+
+**Same day — Arihant Arden's November report (user-caught: 45.23% where the user worked out 64.34%).** The
+user's method — ((22.54 − 1.30) ÷ 44 × 51) = 24.62 for the replaced lights; from 01-Oct 5 × 24 W × 24 h =
+2.88 kWh/day kept; (24.62 − (11.66 − 2.88)) ÷ 24.62 = 64.34% — is the system's formula, and the system reproduces
+it exactly once its inputs are right. Three things were wrong: (1) the report's day rows used the demo's
+deduction while its average used the monitoring one (rows 56%, average 45.23%) — rows now use the monitoring
+deduction; (2) the full installation had recorded the 9 kept ramp lights as replaced, which leaves nothing kept,
+so the monitoring view took nothing off and ignored the 01-Oct change — a dated change on such a line is now
+refused, and the inventory line says so when one already exists (the record is corrected on the installation
+page); (3) the stored baseline 21.29 is the old rescale formula's — the to-do's 25.92 is right.

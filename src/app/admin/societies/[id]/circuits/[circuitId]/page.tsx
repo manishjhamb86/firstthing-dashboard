@@ -297,6 +297,8 @@ export default async function CircuitDetailPage({
     // user-caught: both were shown with the same "kept, not replaced"
     // wording, which is wrong for one that never existed at commissioning).
     addedViaRescaleDate: l.addedViaRescaleEvent ? formatDate(l.addedViaRescaleEvent.effectiveDate) : null,
+    keptNoneAfterInstallation:
+      l.keptRecordedAt !== null && l.count - (l.replacementCount ?? 0) - (l.keptReplacedCount ?? 0) - (l.keptRemovedCount ?? 0) <= 0,
     keptChanges: l.keptChanges.map((c) => ({
       id: c.id,
       from: formatDate(c.effectiveDate),

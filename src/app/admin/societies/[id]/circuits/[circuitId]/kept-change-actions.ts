@@ -63,6 +63,10 @@ export async function recordKeptFittingChange(input: {
       hoursPerDay: true,
       excludedFromCalculation: true,
       deviceTypeId: true,
+      replacementCount: true,
+      keptReplacedCount: true,
+      keptRemovedCount: true,
+      keptRecordedAt: true,
       keptChanges: { where: { voidedAt: null }, select: { effectiveDate: true } },
       circuit: {
         select: {
@@ -81,6 +85,9 @@ export async function recordKeptFittingChange(input: {
   const replacedTypeIds = line.circuit.devices.filter((d) => !d.excludedFromCalculation && (d.replacementCount ?? 0) > 0).map((d) => d.deviceTypeId);
   const refusal = refuseKeptFittingChange({
     line,
+    keptAfterInstallation: line.keptRecordedAt
+      ? Math.max(0, line.count - (line.replacementCount ?? 0) - (line.keptReplacedCount ?? 0) - (line.keptRemovedCount ?? 0))
+      : null,
     replacedTypeIds,
     lightReplacementDate:
       line.circuit.demos

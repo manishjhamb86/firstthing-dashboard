@@ -38,6 +38,7 @@ describe("refuseKeptFittingChange", () => {
   const base: KeptChangeInput = {
     line: { excludedFromCalculation: true, deviceTypeId: "ramp" },
     replacedTypeIds: ["tube"],
+    keptAfterInstallation: null,
     lightReplacementDate: new Date("2026-08-01T00:00:00Z"),
     effectiveDate: new Date("2026-12-01T00:00:00Z"),
     today: new Date("2026-12-09T00:00:00Z"),
@@ -58,5 +59,6 @@ describe("refuseKeptFittingChange", () => {
     expect(refuseKeptFittingChange({ ...base, note: " " })).toMatch(/reason/);
     expect(refuseKeptFittingChange({ ...base, existingDates: [new Date("2026-12-01T00:00:00Z")] })).toMatch(/already/);
   });
+  it("refuses when the full installation left none kept", () => expect(refuseKeptFittingChange({ ...base, keptAfterInstallation: 0 })).toMatch(/installation page/));
   it("allows all taken off (count 0)", () => expect(refuseKeptFittingChange({ ...base, count: 0, wattage: 0 })).toBeNull());
 });

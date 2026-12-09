@@ -45,6 +45,8 @@ export type InventoryLine = {
   addedViaRescaleDate: string | null;
   /** Dated changes to a kept line's count, wattage or hours (2026-12-09). */
   keptChanges?: KeptChangeDTO[];
+  /** The full installation recorded none of this kept line left on the circuit. */
+  keptNoneAfterInstallation?: boolean;
 };
 
 export type CatalogOption = { id: string; name: string; defaultWattage: number | null };
@@ -410,6 +412,11 @@ function LineRow({
             <>
               Kept — not replaced; left out of the saving
               <KeptChangeList changes={line.keptChanges ?? []} canAct={canCorrect} />
+              {line.keptNoneAfterInstallation && (line.keptChanges ?? []).some((c) => !c.voided) && (
+                <span className="mt-1 block text-xs" style={{ color: "var(--warn-fg)" }}>
+                  The full installation recorded these as replaced or taken off, so the change above is not applied to the monthly figures. Correct the kept-fittings record on the installation page if they are still on the circuit or were swapped for fittings that are not ours.
+                </span>
+              )}
             </>
           )
           : line.replacementName

@@ -152,7 +152,7 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
     hoursCovered?: number | null;
     expectedIntervals?: number | null;
   };
-  const toDay = (r: Row, phase: "pre" | "post", baselineFor: (d: Date) => number | null): ReportDay => {
+  const toDay = (r: Row, phase: "pre" | "post", baselineFor: (d: Date) => number | null, ex: Exclusion = exclusion): ReportDay => {
     let variancePct: number | null = null;
     let vBand: VarianceBand | null = null;
     let sPct: number | null = null;
@@ -163,7 +163,7 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
       vBand = v.band;
     } else if (phase === "post") {
       const b = baselineFor(r.date);
-      sPct = b === null ? null : savingsPct(b, r.kWh, exclusion, r.date);
+      sPct = b === null ? null : savingsPct(b, r.kWh, ex, r.date);
       sBand = sPct === null ? null : savingsBand(sPct);
     }
     return {
@@ -206,7 +206,10 @@ export async function loadCircuitReport(circuitId: string, demoId?: string | nul
     .map((r) => {
       const autoReason = r.excludedAt === null ? monitoringDayAutoExclusion(r) : null;
       const row = autoReason ? { ...r, excludedAt: r.date, excludedReason: autoReason } : r;
-      return toDay(row, "post", (d) => savingsBaselineAt(circuit, d));
+      // Each monitoring day uses the MONITORING deduction, the same one the
+      // month's average uses (2026-12-09, user-caught: Arihant Arden's rows
+      // read 56% under a 45.23% average because the rows took the demo's).
+      return toDay(row, "post", (d) => savingsBaselineAt(circuit, d), monitoringExclusion);
     });
 
   const avgVariance =

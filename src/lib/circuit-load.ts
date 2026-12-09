@@ -82,7 +82,7 @@ export type Exclusion = {
   /** Share (0..1) of the rest that kept like-lights account for. */
   share: number;
   keptLike: { name: string; count: number }[];
-  keptOther: { name: string; count: number; kWhPerDay: number }[];
+  keptOther: { name: string; count: number; kWhPerDay: number; wattage?: number; hoursPerDay?: number }[];
   /** Lights of the replaced kind on the circuit, kept or replaced. */
   likeLights: number;
   /** Every like line has the same wattage and hours — the share is then exactly kept ÷ lights. */
@@ -101,7 +101,7 @@ export type Exclusion = {
   /** Kept fixtures replaced at the full installation — now counted as replaced lights. */
   replacedLater: { name: string; count: number }[];
   /** Kept lines whose count or wattage changed on a date (exclusionAt). */
-  keptTimeline?: { name: string; count: number; kWhPerDay: number; changes: { from: Date; count: number; wattage: number; hoursPerDay: number }[] }[];
+  keptTimeline?: { name: string; count: number; kWhPerDay: number; wattage?: number; hoursPerDay?: number; changes: { from: Date; count: number; wattage: number; hoursPerDay: number }[] }[];
 };
 
 export const NO_EXCLUSION: Exclusion = {
@@ -157,9 +157,9 @@ export function exclusionOf(items: LoadItem[]): Exclusion {
     } else {
       if (k > 0) {
         fixedKwh += kwh(k, i);
-        keptOther.push({ name, count: k, kWhPerDay: kwh(k, i) });
+        keptOther.push({ name, count: k, kWhPerDay: kwh(k, i), wattage: i.wattage, hoursPerDay: i.hoursPerDay });
         if (i.keptFrom && i.keptFrom.length > 0) {
-          keptTimeline.push({ name, count: k, kWhPerDay: kwh(k, i), changes: [...i.keptFrom].sort((a, b) => a.from.getTime() - b.from.getTime()) });
+          keptTimeline.push({ name, count: k, kWhPerDay: kwh(k, i), wattage: i.wattage, hoursPerDay: i.hoursPerDay, changes: [...i.keptFrom].sort((a, b) => a.from.getTime() - b.from.getTime()) });
         }
       }
       if (r > 0) {
@@ -196,13 +196,13 @@ export function exclusionAt(ex: Exclusion | undefined, at: Date | string | null 
   if (!ex?.keptTimeline || ex.keptTimeline.length === 0 || at == null) return { ex, shift: 0 };
   const t = (typeof at === "string" ? new Date(at) : at).getTime();
   let shift = 0;
-  const replaced = new Map<string, { count: number; kWhPerDay: number }>();
+  const replaced = new Map<string, { count: number; kWhPerDay: number; wattage: number; hoursPerDay: number }>();
   for (const line of ex.keptTimeline) {
     const c = [...line.changes].reverse().find((x) => x.from.getTime() <= t);
     if (!c) continue;
     const now = (c.count * c.wattage * c.hoursPerDay) / 1000;
     shift += now - line.kWhPerDay;
-    replaced.set(line.name, { count: c.count, kWhPerDay: now });
+    replaced.set(line.name, { count: c.count, kWhPerDay: now, wattage: c.wattage, hoursPerDay: c.hoursPerDay });
   }
   if (replaced.size === 0) return { ex, shift: 0 };
   return {

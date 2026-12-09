@@ -4,6 +4,8 @@
 // property the agreement print route (FEAT-029) was built on.
 
 import { rescaleBasisOf } from "@/lib/rescale-basis";
+import { savingsWorking, type SavingsWorking } from "@/lib/savings-working";
+import { monthLabel } from "@/lib/format-date";
 import { rescaledBaselineFor } from "@/lib/benchmark-rescale";
 import { db } from "@/lib/db";
 import { termPricedLights, type OfferCircuitTerm } from "@/lib/offer";
@@ -310,6 +312,8 @@ export type SavingsReportSnapshot = {
    *  off the saving (2026-12-09: the monthly report explains it the same way
    *  the demo reports do). Absent when nothing was kept. */
   exclusion?: Exclusion;
+  /** The month's saving worked out in plain words (2026-12-09) — present when lights not ours are on the circuit. */
+  working?: SavingsWorking;
   fee: CircuitFeeLineForMonth | null;
   generatedAt: string;
 };
@@ -516,6 +520,26 @@ export async function buildMonthlySnapshot(
       ? { savedValue: estimate.savedValue, amount: realFee.amount, societyNet: estimate.savedValue - realFee.amount }
       : realFee;
 
+  const summary = summarize(baselineAt, days, report.monitoringExclusion);
+  const counted = days.filter((d) => !d.excluded);
+  const lastCounted = counted.length > 0 ? counted[counted.length - 1].date : null;
+  const basis = rescaleBasisOf(report.circuit);
+  const working =
+    hasKeptFittings(report.monitoringExclusion) && summary.averageKwh !== null && lastCounted
+      ? savingsWorking({
+          monthLabel: monthLabel(month),
+          lightsNow: report.circuit.meteredLightCount,
+          baseline: baselineAt(new Date(lastCounted)) ?? report.effBaselineNow ?? 0,
+          ex: report.monitoringExclusion,
+          at: lastCounted,
+          averageKwh: summary.averageKwh,
+          countedDays: counted.length,
+          origin: basis.commissionedBaseline > 0
+            ? { demoBaseline: basis.commissionedBaseline, demoLights: basis.commissionedLightCount, keptAtDemoKwh: basis.keptKwh }
+            : null,
+        })
+      : null;
+
   return {
     societyName: report.society.name,
     societyLocation: report.society.location,
@@ -531,8 +555,9 @@ export async function buildMonthlySnapshot(
     month,
     baselineKwhPerDay: lastDay ? baselineAt(lastDay) : report.effBaselineNow,
     days,
-    summary: summarize(baselineAt, days, report.monitoringExclusion),
+    summary,
     ...(hasKeptFittings(report.monitoringExclusion) ? { exclusion: report.monitoringExclusion } : {}),
+    ...(working ? { working } : {}),
     fee,
     generatedAt: new Date().toISOString(),
   };

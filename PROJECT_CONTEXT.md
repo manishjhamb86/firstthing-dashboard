@@ -10381,3 +10381,15 @@ deduction; (2) the full installation had recorded the 9 kept ramp lights as repl
 so the monitoring view took nothing off and ignored the 01-Oct change — a dated change on such a line is now
 refused, and the inventory line says so when one already exists (the record is corrected on the installation
 page); (3) the stored baseline 21.29 is the old rescale formula's — the to-do's 25.92 is right.
+
+**Same day — the monthly report works the saving out in plain words (the user's rule: "the report should always
+clearly mention the extra lights, their consumption and how it is used for calculation — everything so simplified
+that everyone can understand it").** `savingsWorking` (`src/lib/savings-working.ts`, pure, tested on the user's
+Arihant figures) is stored in the report snapshot whenever lights that are not FirsThing's are on the circuit. The
+sheet shows "Lights on this circuit that are not FirsThing's" (the demo's kept lights with their count, watts,
+hours and kWh/day, and each dated change — "From 01-Oct-2026 there are 5 lights of 24 W in their place … 5 × 24 W ×
+24 h = 2.88 kWh/day … taken off this month's meter reading") and "How this month's saving is worked out" in the
+user's three steps: our lights before (22.54 − 1.30 = 21.24 for 44, ÷ 44 × 51 = 24.62), this month less the other
+lights (11.66 − 2.88 = 8.78), saved and the percentage (15.84 ÷ 24.62 = 64.34%). The headline sentence and the
+baseline tile read the same "our lights" figures. Printed (two-decimal) figures throughout, so the words equal
+`savingsFromPrinted`'s result. The 9 ramp lights stay 12 W × 12 h on production (checked; never changed).

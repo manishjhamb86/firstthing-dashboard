@@ -193,6 +193,17 @@ export function MonthlySavingsSheet({
         </span>
       </p>
 
+      {s.working ? (
+        <p className="report-summary-foot">
+          {monthTitle} averaged <strong className="num">{s.summary.averageKwh?.toFixed(2) ?? "—"} kWh/day</strong> over {countedCount} counted day
+          {countedCount === 1 ? "" : "s"}. Taking out the <strong className="num">{s.working.keptNow.toFixed(2)} kWh/day</strong> used by lights that are not
+          FirsThing&rsquo;s, our lights used <strong className="num">{s.working.oursAfter.toFixed(2)} kWh/day</strong> against{" "}
+          <strong className="num">{s.working.oursBefore.toFixed(2)} kWh/day</strong> before FirsThing — worked out step by step below.
+          {s.summary.warn && measured !== null && measured < SAVINGS_WARN_BELOW && (
+            <> This month is below the {SAVINGS_WARN_BELOW}% the commercial model is built on.</>
+          )}
+        </p>
+      ) : (
       <p className="report-summary-foot">
         {monthTitle} averaged <strong className="num">{s.summary.averageKwh?.toFixed(2) ?? "—"} kWh/day</strong> against the{" "}
         <strong className="num">{s.baselineKwhPerDay?.toFixed(2) ?? "—"} kWh/day</strong> {against.noun}, over {countedCount} counted day
@@ -201,15 +212,16 @@ export function MonthlySavingsSheet({
           <> This month is below the {SAVINGS_WARN_BELOW}% the commercial model is built on.</>
         )}
       </p>
+      )}
     </section>
 
     {/* The facts that were run together in one sentence under the title. */}
     <section className="report-facts">
       <div>
-        <p className="lbl">{against.figureLabel}</p>
+        <p className="lbl">{s.working ? "Our lights before FirsThing" : against.figureLabel}</p>
         <p className="mt-1.5">
           <span className="num text-[17px] font-bold">
-            {s.baselineKwhPerDay?.toFixed(2) ?? "—"}
+            {s.working ? s.working.oursBefore.toFixed(2) : s.baselineKwhPerDay?.toFixed(2) ?? "—"}
           </span>{" "}
           <span className="text-xs text-[var(--text-subtle)]">kWh/day</span>
         </p>
@@ -277,8 +289,32 @@ export function MonthlySavingsSheet({
 
       <ReportLegend days={s.days} mode="savings" />
 
-      {s.exclusion && (
-        <ExclusionNote exclusion={s.exclusion} before={s.baselineKwhPerDay} after={s.summary.averageKwh} className="mt-4" />
+      {s.working ? (
+        <div
+          className="excl-note break-inside-avoid mt-4 rounded-[var(--r-md)] border px-4 py-3 text-[13.5px] leading-relaxed"
+          style={{ borderColor: "var(--info-line, var(--border-subtle))", background: "var(--info-bg, transparent)" }}
+        >
+          <p className="font-semibold" style={{ color: "var(--text)" }}>
+            Lights on this circuit that are not FirsThing&rsquo;s
+          </p>
+          {s.working.notOurs.map((l, i) => (
+            <p key={i} className="mt-1" style={{ color: "var(--text-muted)" }}>
+              {l}
+            </p>
+          ))}
+          <p className="mt-2.5 font-semibold" style={{ color: "var(--text)" }}>
+            How this month&rsquo;s saving is worked out
+          </p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5" style={{ color: "var(--text-muted)" }}>
+            {s.working.steps.map((l, i) => (
+              <li key={i} className={i === s.working!.steps.length - 1 ? "num font-semibold" : ""} style={i === s.working!.steps.length - 1 ? { color: "var(--text)" } : undefined}>
+                {l}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : (
+        s.exclusion && <ExclusionNote exclusion={s.exclusion} before={s.baselineKwhPerDay} after={s.summary.averageKwh} className="mt-4" />
       )}
 
       <ExclusionNotes days={s.days} />

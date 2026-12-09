@@ -10414,3 +10414,12 @@ counting the 9 kept ramp lights; on the benchmark basis it now takes the fitting
 lights replaced ((22.54 − 1.30) ÷ 44 = 0.4828). The fee check (₹14,080.63 vs ₹14,000) is a real difference, not a
 bug: the agreement priced 0.48 kWh/day per light (360 ÷ 750, 20 W × 24 h) and the circuit measures against the
 demo's 0.4828 — 0.6% more, and the report's saved ₹ follows it.
+
+**2026-12-10 — an agreement's numeric dates are settled by the document itself (user-caught on Ace City).** The
+document reader took the signature line's "11/10/25" as 11 October, putting the signature before the agreement was
+prepared (23-Oct-2025), while the notary stamp says "10 NOV 2025" and the stamp paper "10/11/2025". The user's
+rules, now `settleAgreementDates` (`src/lib/document-dates.ts`, tested on Ace City): a date written with the month
+as a word is certain and decides how the document's numeric dates read; an agreement is never signed before it was
+prepared nor before its stamp paper was bought; an ambiguous numeric date takes the reading these rules leave
+standing, else the one nearest a certain date, else day-first. The reader now also returns every other date on the
+document (stamp paper, notary, attestation) with its words, and the stored notes say which rule decided.

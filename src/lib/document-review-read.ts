@@ -9,6 +9,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { db } from "@/lib/db";
+import { settleAgreementDates } from "@/lib/document-dates";
 import { s3, S3_BUCKET } from "@/lib/s3";
 import { logger } from "@/lib/logger";
 import { proposeSociety } from "@/lib/invoice-intake";
@@ -40,9 +41,13 @@ const SCHEMA = {
     reportMonth: TEXT,
     preparedOn: TEXT,
     signedOn: TEXT,
+    otherDates: {
+      type: "array",
+      items: { type: "object", properties: { label: { type: "string" }, sourceText: { type: "string" } }, required: ["label", "sourceText"] },
+    },
     notes: { type: "string" },
   },
-  required: ["societyName", "documentKind", "documentDate", "reportMonth", "preparedOn", "signedOn", "notes"],
+  required: ["societyName", "documentKind", "documentDate", "reportMonth", "preparedOn", "signedOn", "otherDates", "notes"],
 };
 
 type Field = { value: string; sourceText: string };
@@ -53,6 +58,7 @@ type Read = {
   reportMonth: Field;
   preparedOn: Field;
   signedOn: Field;
+  otherDates?: { label: string; sourceText: string }[];
   notes: string;
 };
 
@@ -79,7 +85,13 @@ Read only these things, each with "sourceText": the words on the page it was rea
 5. preparedOn — agreements only: the date the agreement is made / prepared, usually on the FIRST page ("made on 27th November 2025"), YYYY-MM-DD.
 6. signedOn — agreements only: the date written at the END beside the signatures, YYYY-MM-DD.
 
-Dates in India are written day first: 03/12/2025 is 3 December 2025. If a date's year is missing, leave it "".
+7. otherDates — agreements only: EVERY other date printed anywhere on the document, each with a label saying what it
+   is ("stamp paper", "notary", "attested", "effective date", "witness") and its sourceText verbatim. "" none → [].
+
+Dates: a date written with the month as a WORD ("10 NOV 2025") is certain. A date written only in numbers
+(10/11/2025, 11/10/25) can be day-first or month-first — copy its sourceText exactly as written; never re-order it.
+An agreement can never be signed before it was prepared, nor before the stamp paper it is printed on was bought.
+If a date's year is missing, leave it "".
 notes: one short sentence on anything uncertain (two different society names, a blurred date), else "".`;
 }
 
@@ -149,6 +161,12 @@ export async function readDocumentForReview(documentId: string): Promise<{ ok: b
   const societies = await db.society.findMany({ select: { id: true, name: true } });
   const matched = read.societyName.value ? proposeSociety(read.societyName.value, societies) : null;
   const month = /^\d{4}-\d{2}$/.test(read.reportMonth.value) ? read.reportMonth.value : null;
+  // An agreement's numeric dates are settled by the document's own certain
+  // dates and its order (prepared ≤ stamp paper ≤ signed) — document-dates.ts.
+  const settled =
+    doc.docType === "agreement"
+      ? settleAgreementDates({ preparedText: read.preparedOn.sourceText || read.preparedOn.value, signedText: read.signedOn.sourceText || read.signedOn.value, others: read.otherDates ?? [] })
+      : null;
   const data = {
     status: "ok",
     attempts,
@@ -160,15 +178,16 @@ export async function readDocumentForReview(documentId: string): Promise<{ ok: b
     documentKind: read.documentKind || null,
     documentDate: isoDay(read.documentDate.value),
     reportPeriod: month,
-    preparedOn: doc.docType === "agreement" ? isoDay(read.preparedOn.value) : null,
-    signedOn: doc.docType === "agreement" ? isoDay(read.signedOn.value) : null,
+    preparedOn: settled ? (settled.preparedOn ?? isoDay(read.preparedOn.value)) : null,
+    signedOn: settled ? (settled.signedOn ?? isoDay(read.signedOn.value)) : null,
     evidence: {
       society: read.societyName.sourceText,
       documentDate: read.documentDate.sourceText,
       reportPeriod: read.reportMonth.sourceText,
       preparedOn: read.preparedOn.sourceText,
       signedOn: read.signedOn.sourceText,
-      notes: read.notes,
+      otherDates: read.otherDates ?? [],
+      notes: [read.notes, ...(settled?.reasons ?? [])].filter(Boolean).join(" "),
     },
   };
   await db.documentAiReading.upsert({ where: { storedDocumentId: doc.id }, create: { storedDocumentId: doc.id, ...data }, update: data });

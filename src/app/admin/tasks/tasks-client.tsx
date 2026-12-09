@@ -37,6 +37,8 @@ export type TaskRow = {
   requiresProof: boolean;
   proofUrl: string | null;
   proofFileName: string | null;
+  /** A spare-light exchange's task: it closes with the signed gate pass on the exchange page. */
+  exchangeId: string | null;
 };
 
 const STATE_TONE: Record<TaskRow["state"], ChipTone> = { overdue: "bad", due_today: "warn", upcoming: "info", done: "ok", cancelled: "neu" };
@@ -221,7 +223,13 @@ export function TasksClient({
                   </p>
                   {r.closedNote && <p className="mt-1 text-[12px]" style={{ color: "var(--text-subtle)" }}>{r.closedNote}</p>}
                 </div>
-                {r.mayAct && (
+                {r.exchangeId && r.status === "scheduled" ? (
+                  <div className="flex gap-2">
+                    <Link href={`/admin/spare-lights/${r.exchangeId}`} className="btn-secondary btn-sm">
+                      Open the exchange
+                    </Link>
+                  </div>
+                ) : r.mayAct && (
                   <div className="flex gap-2">
                     {r.status === "scheduled" ? (
                       <>

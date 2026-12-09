@@ -53,6 +53,7 @@ export const NOTIFICATION_KIND_LABEL: Record<string, string> = {
   demo_post_variance: "Demo reading — after range",
   demo_readings_missing: "Demo readings missing",
   showcase_review: "Star partner to review",
+  spares_exchange_open: "Spare lights to exchange",
   billing_hold_soon: "Goes on hold soon",
   billing_termination_due: "Termination date passed",
 };
@@ -70,6 +71,7 @@ const CALM_KINDS = new Set([
   "help_open",
   "replacement_followup_open",
   "showcase_review",
+  "spares_exchange_open",
 ]);
 export function notificationTone(kind: string): "bad" | "warn" {
   return CALM_KINDS.has(kind) ? "warn" : "bad";
@@ -88,6 +90,7 @@ export function notificationActionLabel(kind: string): string {
   if (kind === "ticket_open") return "Open the desk →";
   if (kind === "replacement_followup_open") return "Open circuit →";
   if (kind === "showcase_review") return "Review →";
+  if (kind === "spares_exchange_open") return "Take it →";
   return "Open meter →";
 }
 
@@ -749,6 +752,31 @@ const openShowcaseNotifications = cache(async (): Promise<Notification[]> => {
 });
 
 /**
+ * Spare-light exchanges nobody has taken yet (2026-12-08): a society replaced
+ * faulty lights with its spares and someone needs to bring fresh ones. Taking
+ * the exchange is the act that clears it. Derived, like every other source.
+ */
+const openSpareExchangeNotifications = cache(async (): Promise<Notification[]> => {
+  const rows = await db.spareExchange.findMany({ where: { status: "open" }, orderBy: { createdAt: "asc" }, include: { society: { select: { name: true } } } });
+  return rows.map((e) => ({
+    id: e.id,
+    kind: "spares_exchange_open",
+    message: `${e.society.name} replaced faulty lights with its spares — bring ${e.plannedGive} working and collect ${e.plannedCollect} faulty (gate pass ${e.number}).`,
+    openedAt: e.createdAt.toISOString(),
+    closedAt: null,
+    closedReason: null,
+    acknowledgedAt: null,
+    raiseCount: 1,
+    subject: `Spare lights · ${e.society.name}`,
+    societyName: e.society.name,
+    societyId: e.societyId,
+    circuitLabel: null,
+    ownerLabel: null,
+    href: `/admin/spare-lights/${e.id}`,
+  }));
+});
+
+/**
  * Everything still open, worst-first by age — EXCLUDING any society marked a
  * defaulter (2026-10-21, user-asked: "the notifications of those societies
  * will not be part of main notification window"). Its notifications are not
@@ -775,6 +803,7 @@ export const openNotifications = cache(async (): Promise<Notification[]> => {
     ...helpNotifications,
     ...followUpNotifications,
     ...(await openShowcaseNotifications()),
+    ...(await openSpareExchangeNotifications()),
   ];
   return all
     .filter((n) => !isDefaulterNotification(n, defaulterIds))

@@ -26,7 +26,7 @@ export type WorkRow = {
   societyName: string;
   societyLocation: string;
   serviceLine: string;
-  kind: "survey" | "replacement" | "installation";
+  kind: "survey" | "replacement" | "installation" | "spares";
   /** The chip: what this row needs. */
   need: { label: string; tone: "warn" | "info" | "neu" };
   assigneeName: string | null;
@@ -38,7 +38,7 @@ export type WorkRow = {
 
 /** Operations sees every deal's field work; anyone else sees what they hold. */
 export async function loadFieldWork(actorId: string, mineOnly: boolean): Promise<WorkRow[]> {
-  const [pipelines, demos] = await Promise.all([
+  const [pipelines, demos, exchanges] = await Promise.all([
     db.pipeline.findMany({
       where: {
         stage: { notIn: ["closed_lost"] },
@@ -90,6 +90,12 @@ export async function loadFieldWork(actorId: string, mineOnly: boolean): Promise
           select: { startAt: true, contactName: true },
         },
       },
+    }),
+    // Spare-light exchanges (2026-12-08): mine once I have taken one; for
+    // operations, every live one, including those nobody has taken yet.
+    db.spareExchange.findMany({
+      where: mineOnly ? { status: "taken", takenById: actorId } : { status: { in: ["open", "taken"] } },
+      include: { society: { select: { name: true, location: true } } },
     }),
   ]);
 
@@ -144,6 +150,19 @@ export async function loadFieldWork(actorId: string, mineOnly: boolean): Promise
         touchedAt: d.replacementAssignedAt ?? d.createdAt,
       };
     }),
+    ...exchanges.map((e): WorkRow => ({
+      key: `x-${e.id}`,
+      href: `/admin/spare-lights/${e.id}`,
+      societyName: e.society.name,
+      societyLocation: e.society.location,
+      serviceLine: "Lighting",
+      kind: "spares",
+      need: { label: `Spare lights: bring ${e.plannedGive}, collect ${e.plannedCollect}`, tone: e.status === "open" ? "warn" : "info" },
+      assigneeName: null,
+      visitAt: e.visitOn,
+      contactName: null,
+      touchedAt: e.updatedAt,
+    })),
   ];
 
   return sortWork(rows);

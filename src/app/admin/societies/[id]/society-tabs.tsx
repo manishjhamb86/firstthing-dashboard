@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 
-export type SocietyTab = "overview" | "lighting" | "water" | "reports" | "billing" | "people" | "service" | "records";
+export type SocietyTab = "overview" | "lighting" | "spares" | "water" | "reports" | "billing" | "people" | "service" | "records";
 
 /**
  * The society page's tabs (2026-12-03, from the "Admin menu and savings
@@ -11,17 +11,20 @@ export type SocietyTab = "overview" | "lighting" | "water" | "reports" | "billin
  * already do the work — none of them is a second copy of an action.
  */
 export async function SocietyTabs({ societyId, active }: { societyId: string; active: SocietyTab }) {
-  const [circuits, lightingLine, tanks, pumpRooms, pumpLine] = await Promise.all([
+  const [circuits, lightingLine, tanks, pumpRooms, pumpLine, spareEvents] = await Promise.all([
     db.circuit.count({ where: { societyId, voidedAt: null } }),
     db.engagement.count({ where: { societyId, serviceLine: "lighting" } }),
     db.waterTank.count({ where: { societyId } }),
     db.emsPumpMeter.count({ where: { societyId } }),
     db.engagement.count({ where: { societyId, serviceLine: "pumps" } }),
+    db.spareLightEvent.count({ where: { societyId } }),
   ]);
   const base = `/admin/societies/${societyId}`;
   const tabs: { id: SocietyTab; label: string; href: string }[] = [
     { id: "overview", label: "Overview", href: base },
     ...(circuits > 0 || lightingLine > 0 ? [{ id: "lighting" as const, label: "Lighting", href: `${base}/circuits` }] : []),
+    // Spare lights kept at the society (2026-12-08).
+    ...(circuits > 0 || lightingLine > 0 || spareEvents > 0 ? [{ id: "spares" as const, label: "Spare lights", href: `${base}/spares` }] : []),
     ...(tanks > 0 || pumpRooms > 0 || pumpLine > 0 ? [{ id: "water" as const, label: "Water", href: `${base}/water` }] : []),
     ...(circuits > 0 ? [{ id: "reports" as const, label: "Savings reports", href: `${base}/reports` }] : []),
     { id: "billing", label: "Billing", href: `${base}/billing` },

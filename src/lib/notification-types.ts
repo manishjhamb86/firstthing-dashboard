@@ -37,7 +37,7 @@ export type Notification = {
  * when the open list runs past a screenful. Kept separate from `kind` itself
  * since several kinds (the three `billing_*` phases, say) are one category.
  */
-export type NotificationCategory = "meter" | "billing" | "inspection" | "request" | "help" | "followup" | "showcase";
+export type NotificationCategory = "meter" | "billing" | "inspection" | "request" | "help" | "followup" | "showcase" | "spares";
 
 export const NOTIFICATION_CATEGORY_LABEL: Record<NotificationCategory, string> = {
   meter: "Meters",
@@ -47,6 +47,7 @@ export const NOTIFICATION_CATEGORY_LABEL: Record<NotificationCategory, string> =
   help: "Field help",
   followup: "Replacement follow-ups",
   showcase: "Star partners",
+  spares: "Spare lights",
 };
 
 export function notificationCategory(kind: string): NotificationCategory {
@@ -56,5 +57,6 @@ export function notificationCategory(kind: string): NotificationCategory {
   if (kind === "help_open") return "help";
   if (kind === "replacement_followup_open") return "followup";
   if (kind === "showcase_review") return "showcase";
+  if (kind === "spares_exchange_open") return "spares";
   return "meter";
 }

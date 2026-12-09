@@ -198,6 +198,7 @@ export function AppShell({
     ]),
     ...group("inventory", "Inventory", Package, [
       (showField || showPipeline) && { href: "/admin/inventory", label: "Stock", icon: Package, exact: true, alsoMatches: ["/admin/inventory/where", "/admin/inventory/batches", "/admin/inventory/units"] },
+      (showField || showPipeline) && { href: "/admin/spare-lights", label: "Spare lights at societies", icon: Package },
       (showField || showPipeline) && { href: "/admin/inventory/issue", label: "Issue stock", icon: Package },
       (showField || showPipeline) && { href: "/admin/inventory/custody", label: "Stock with employees", icon: Package },
       (showField || showPipeline) && { href: "/admin/inventory/receive", label: "Receive stock", icon: Package },
@@ -234,6 +235,7 @@ export function AppShell({
     "/admin/visits": "customer visits",
     "/admin/inventory/custody": "who holds what",
     "/admin/inventory/scan": "scan",
+    "/admin/spare-lights": "spares gate pass exchange faulty lights",
     "/admin/inventory/planning": "purchase requirements",
     "/admin/field": "field work deals",
     "/admin/savings-reports": "monthly savings reports published",

@@ -44,7 +44,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const viewer = await resolvePortalViewer();
   if (!viewer?.societyId) redirect(STALE_SESSION_EXIT);
 
-  const [theme, society, events, pumpRooms, dues] = await Promise.all([
+  const [theme, society, events, pumpRooms, dues, spareEvents] = await Promise.all([
     resolveTheme(),
     db.society.findUnique({ where: { id: viewer.societyId }, select: { name: true } }),
     // The bell counts what this MEMBER has not seen — feed events newer than
@@ -55,6 +55,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     // The society's dues — warned on every page, and a hold closes all but
     // bills, documents and the account (2026-12-04).
     loadSocietyDues(viewer.societyId),
+    // Spare lights kept at the society (2026-12-08): the tab shows once any are on record.
+    db.spareLightEvent.count({ where: { societyId: viewer.societyId } }),
   ]);
   if (!society) redirect("/login");
 
@@ -65,7 +67,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
 
   const entries: PortalNavEntry[] = [
     { key: "dashboard" as const, href: "/portal", label: "Home", exact: true },
-    ...portalNavEntries(grants, { hasPumpRoom: pumpRooms > 0 }),
+    ...portalNavEntries(grants, { hasPumpRoom: pumpRooms > 0, hasSpares: spareEvents > 0 }),
   ];
 
   return (

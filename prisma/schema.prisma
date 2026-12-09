@@ -452,6 +452,8 @@ model Society {
   testimonials         Testimonial[]
   lateFeeCharges       LateFeeCharge[]
   homepageSocietyStats HomepageSocietyStat[]
+  spareLightEvents     SpareLightEvent[]
+  spareExchanges       SpareExchange[]
 
   @@map("societies")
 }
@@ -910,8 +912,11 @@ model ScheduledEvent {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  attendees   ScheduledEventAttendee[]
-  helpReports HelpReport[]
+  attendees     ScheduledEventAttendee[]
+  helpReports   HelpReport[]
+  /// Set when this task is a spare-light exchange visit (2026-12-08): the
+  /// task closes when the exchange's signed gate pass is uploaded, not here.
+  spareExchange SpareExchange?
 
   assignee       AdminUser       @relation("ScheduledEventAssignee", fields: [assigneeId], references: [id])
   createdBy      AdminUser       @relation("ScheduledEventCreatedBy", fields: [createdById], references: [id])
@@ -6287,4 +6292,114 @@ model DuesSetting {
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@map("dues_setting")
+}
+
+// ─── Spare lights kept at societies (2026-12-08, user-specified) ───────────
+// FirsThing leaves a stock of working spare lights at each society so the
+// society can replace a faulty light itself. The society records how many it
+// swapped; the team brings the same number of fresh lights and takes the
+// faulty ones back on one numbered delivery challan cum gate pass, which the
+// society signs. The spares stay FirsThing's property: they are not installed
+// lights, so nothing here touches the installed or billed light counts.
+// Research: docs/research/reports/Spare light stock at societies.md.
+
+enum SpareEventKind {
+  /// What was at the society when tracking began (agreed spares handed over).
+  opening
+  /// The society replaced faulty lights with its spares.
+  society_swap
+  /// An exchange visit: working lights given, faulty lights collected.
+  visit
+  /// A correction or write-off, always with a reason.
+  correction
+
+  @@map("spare_event_kind")
+}
+
+/// The ledger. Balances are sums of the deltas, never typed totals:
+/// working = Σ workingDelta, faulty = Σ faultyDelta. Rows are never edited.
+model SpareLightEvent {
+  id                  String         @id @default(cuid())
+  societyId           String         @map("society_id")
+  kind                SpareEventKind
+  workingDelta        Int            @map("working_delta")
+  faultyDelta         Int            @map("faulty_delta")
+  occurredAt          DateTime       @map("occurred_at")
+  /// Where the swapped lights were (society's own words).
+  area                String?
+  /// Who did the swap on the society's side ("society electrician Ramesh").
+  replacedBy          String?        @map("replaced_by")
+  reason              String?
+  note                String?
+  /// One of the two is set: a back-office account or a portal account.
+  recordedByAdminId   String?        @map("recorded_by_admin_id")
+  recordedByProfileId String?        @map("recorded_by_profile_id")
+  exchangeId          String?        @map("exchange_id")
+  createdAt           DateTime       @default(now()) @map("created_at")
+
+  society  Society        @relation(fields: [societyId], references: [id], onDelete: Cascade)
+  exchange SpareExchange? @relation(fields: [exchangeId], references: [id], onDelete: SetNull)
+
+  @@index([societyId, occurredAt])
+  @@map("spare_light_events")
+}
+
+enum SpareExchangeStatus {
+  /// Waiting for someone to take it — visible to everyone.
+  open
+  /// Someone has taken it; their task carries it.
+  taken
+  /// Visit recorded and the signed gate pass filed.
+  done
+  cancelled
+
+  @@map("spare_exchange_status")
+}
+
+/// One exchange visit and its gate pass. At most one open or taken exchange
+/// per society (partial unique index in the migration); a later report while
+/// one is open adds to its planned counts until the visit happens.
+model SpareExchange {
+  id             String              @id @default(cuid())
+  /// GP/2026-27/0042 — the delivery challan cum gate pass number.
+  number         String              @unique
+  societyId      String              @map("society_id")
+  status         SpareExchangeStatus @default(open)
+  plannedGive    Int                 @map("planned_give")
+  plannedCollect Int                 @map("planned_collect")
+
+  takenById String?   @map("taken_by_id")
+  takenAt   DateTime? @map("taken_at")
+  /// The planned visit day (typed date, UTC midnight).
+  visitOn   DateTime? @map("visit_on")
+  taskId    String?   @unique @map("task_id")
+
+  /// What actually changed hands, recorded at the visit.
+  given       Int?      @map("given")
+  collected   Int?      @map("collected")
+  /// Why fewer faulty lights came back than were expected.
+  shortReason String?   @map("short_reason")
+  shortNote   String?   @map("short_note")
+  visitedAt   DateTime? @map("visited_at")
+
+  signedKey        String?   @map("signed_key")
+  signedFileName   String?   @map("signed_file_name")
+  storedDocumentId String?   @unique @map("stored_document_id")
+  closedAt         DateTime? @map("closed_at")
+  closedById       String?   @map("closed_by_id")
+
+  cancelledAt   DateTime? @map("cancelled_at")
+  cancelledById String?   @map("cancelled_by_id")
+  cancelReason  String?   @map("cancel_reason")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  society Society           @relation(fields: [societyId], references: [id], onDelete: Cascade)
+  task    ScheduledEvent?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  events  SpareLightEvent[]
+
+  @@index([societyId, status])
+  @@index([status])
+  @@map("spare_exchanges")
 }

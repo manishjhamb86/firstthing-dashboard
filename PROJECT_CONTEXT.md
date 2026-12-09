@@ -10236,3 +10236,63 @@ moves it by the same ratio as the other two figures. The switch keeps its rule (
 change log) and refuses `agreement` when the accepted offer states no figure. Every reader goes through the
 resolver; the circuit page shows the figure beside the other two, and the trace, report snapshot, live
 monitoring, deviations, meter card, savings-reports filter and portal wording name it.
+
+## Spare lights kept at societies: swap, exchange visit, signed gate pass (2026-12-08/09) — user-specified, researched and designed first
+
+**The ask**: FirsThing leaves working spare lights at each society so it can replace a faulty light
+itself; the society records how many it swapped; the team is told, an exchange task visible to everyone
+opens, someone takes N fresh lights and brings N faulty back on an auto-generated gate pass, prints it,
+gets it signed, scans and uploads it; the signed pass is always downloadable under the society's
+documents, with a full per-society history. Research: `docs/research/reports/Spare light stock at
+societies.md` (consignment stock; a "delivery challan cum gate pass" under CGST Rule 55(1)(c), not a
+supply, no tax; e-way bill only above ₹50,000). Design canvas: https://claude.ai/artifact/VhJFe2hnGoPxk16BrqesoX.
+
+**Model** (migration `20261208090000_spare_lights`, additive): `SpareLightEvent` is the ledger —
+`opening | society_swap | visit | correction`, each with a working and a faulty delta; the balances
+are sums, never typed totals, and rows are never edited. `SpareExchange` is one visit and its gate
+pass: number `GP/<FY>/<nnnn>` (per Indian financial year, IST, ≤16 characters), `open → taken → done`
+(or `cancelled`), planned give/collect, who took it, the visit day, its task, what actually changed
+hands, the shortfall reason, the signed copy's key and its filed `StoredDocument`. At most one open or
+taken exchange per society (partial unique index): a later report while one is live adds to its
+planned counts. Spares are NOT installed lights — nothing here touches installed or billed counts, and
+the inventory unit ledger is not involved (the spares are counted, not coded).
+
+**Rules** (`src/lib/spare-lights.ts`, pure, tested): a report can't exceed the working spares on
+record; levels are urgent at a fifth or fewer of the agreed spares, soon at half or fewer (no agreed
+figure → urgent only at zero); a visit can't collect more faulty lights than are on record; a shortfall
+needs a reason — "still at the society" keeps the gap as faulty and opens the next exchange for it,
+"broken in handling / reported too many / lost" writes it off with a required note; nothing closes
+without the signed copy. Agreed spares = the society's activated, unterminated contracts' term version
+in force today (`spareStockCount`), summed.
+
+**Flow and screens**: the portal's **Spare lights** page (inventory grant; shown once anything is on
+record) — working out of agreed, faulty to collect, the visit on its way, signed gate passes, history;
+**Record lights we replaced** for the office-bearer or a member holding tickets_manage. Recording
+pushes to every field and operations account and opens the exchange. Back office: Inventory → **Spare
+lights at societies** (every society, filters, Take it); the society's **Spare lights** tab (set
+what's there and correct a count — operations only, reason required; record a swap told by phone —
+field or operations; the open exchange; history with gate pass links); **Tasks → Up for grabs** and a
+notification ("Spare lights to exchange") until someone takes it; taking it makes a task for that
+person due on the visit day, which is moved only by its exchange (closing it by hand is refused). The
+exchange page (`/admin/spare-lights/[id]`, phone-friendly, also listed in the field app's My work):
+download the gate pass, enter given/collected (and the reason for a shortfall), upload the signed
+copy → filed as a `gatePass` StoredDocument (so it shows under the society's Documents on both sides),
+ledger rows written, exchange and task closed in one transaction. The gate pass PDF
+(`src/lib/gate-pass-pdf.ts`, `/api/spare-exchanges/[id]/gate-pass`, admins or that society's members
+with inventory or documents) is one A4 page on the letterhead: particulars, table A working given,
+table B faulty received, before/after counts, three signature boxes, copy marking. GSTIN, HSN and value
+are blank lines to fill in until `COMPANY.gstin` is set.
+
+**Verified on dev** (29/29 plus 3/3, rows and log lines asserted, fixtures removed by count): opening
+50; the society records 25 → 25/25 and `GP/2026-27/0001` opens; notification, Up for grabs and the list
+show it; taken → task; PDF 200 for admin and the society, 404 signed out; a write-off without a note is
+refused with nothing closed; closed at 25 given / 23 collected with the 2 written off → 50/0, gate pass
+filed, task done; a second report opens a new exchange; **refusals driven through the server** —
+Take it with the actor's permissions removed behind the open page (`spares.refused`) and a portal
+member whose tickets_manage was removed behind the open form (`spares.portal_swap_refused`); no
+sideways scroll at 390px.
+
+**Not built, stated**: the field app's offline queue (the exchange page needs signal); linking the
+lights handed over to issue slips and the faulty ones back into office stock as units; a reminder when
+a taken exchange's visit day passes. For a CA: that the agreements keep title with FirsThing, whether a
+scan is enough as the stored challan, and the out-of-State stock question (see the report).

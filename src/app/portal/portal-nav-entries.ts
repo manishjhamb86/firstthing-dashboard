@@ -4,6 +4,7 @@ import {
   Droplets,
   FileText,
   Gauge,
+  Lightbulb,
   LayoutDashboard,
   LifeBuoy,
   MessageSquareQuote,
@@ -38,6 +39,7 @@ export const PORTAL_NAV_ICONS = {
   pumpRoom: Gauge,
   documents: FileText,
   inventory: Boxes,
+  spares: Lightbulb,
   support: LifeBuoy,
   admin: ShieldCheck,
   billing: Receipt,
@@ -56,7 +58,7 @@ export const PORTAL_NAV_ICONS = {
  * more than once (a label restating an ordering defined elsewhere, a rule
  * duplicated instead of shared).
  */
-export function portalNavEntries(grants: Set<PortalGrant>, opts: { hasPumpRoom?: boolean } = {}): PortalNavEntry[] {
+export function portalNavEntries(grants: Set<PortalGrant>, opts: { hasPumpRoom?: boolean; hasSpares?: boolean } = {}): PortalNavEntry[] {
   // Named for what a committee member asks, not for our modules (2026-12-03,
   // menu names audit): what did we save, what do we owe, what's installed.
   return [
@@ -84,6 +86,11 @@ export function portalNavEntries(grants: Set<PortalGrant>, opts: { hasPumpRoom?:
       : []),
     ...(grants.has("inventory")
       ? [{ key: "inventory" as const, href: "/portal/inventory", label: "Installed devices" }]
+      : []),
+    // The spare lights FirsThing keeps at the society (2026-12-08), under the
+    // same grant as the installed devices.
+    ...(grants.has("inventory") && opts.hasSpares
+      ? [{ key: "spares" as const, href: "/portal/spares", label: "Spare lights" }]
       : []),
     ...(grants.has("tickets_view")
       ? [{ key: "support" as const, href: "/portal/support", label: "Complaints & requests" }]

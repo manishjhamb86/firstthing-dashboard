@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAdminPage, resolveAdmin } from "@/lib/admin-permissions";
@@ -25,20 +26,22 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const { open } = await searchParams;
 
   const scope = ops ? {} : { OR: [{ assigneeId: actor.id }, { createdById: actor.id }] };
-  const [openRows, closedRows, people, societies] = await Promise.all([
+  const [openRows, closedRows, people, societies, upForGrabs] = await Promise.all([
     db.scheduledEvent.findMany({
       where: { ...scope, status: "scheduled" },
       orderBy: { startAt: "asc" },
-      include: { assignee: { select: { name: true, email: true } }, createdBy: { select: { name: true, email: true } }, society: { select: { id: true, name: true } } },
+      include: { assignee: { select: { name: true, email: true } }, createdBy: { select: { name: true, email: true } }, society: { select: { id: true, name: true } }, spareExchange: { select: { id: true } } },
     }),
     db.scheduledEvent.findMany({
       where: { ...scope, status: { in: ["done", "cancelled"] } },
       orderBy: { updatedAt: "desc" },
       take: 300,
-      include: { assignee: { select: { name: true, email: true } }, createdBy: { select: { name: true, email: true } }, society: { select: { id: true, name: true } } },
+      include: { assignee: { select: { name: true, email: true } }, createdBy: { select: { name: true, email: true } }, society: { select: { id: true, name: true } }, spareExchange: { select: { id: true } } },
     }),
     db.adminUser.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
     db.society.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    // Spare-light exchanges nobody has taken yet (2026-12-08): visible to everyone.
+    db.spareExchange.findMany({ where: { status: "open" }, orderBy: { createdAt: "asc" }, include: { society: { select: { name: true } } } }),
   ]);
   const completers = new Map(
     (await db.adminUser.findMany({ where: { id: { in: closedRows.map((r) => r.completedById).filter((x): x is string => !!x) } }, select: { id: true, name: true, email: true } })).map((p) => [
@@ -69,7 +72,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       createdBy: e.createdBy.name ?? e.createdBy.email,
       societyId: e.society?.id ?? "",
       society: e.society?.name ?? null,
-      href: scheduleEventHref(e),
+      href: e.spareExchange ? `/admin/spare-lights/${e.spareExchange.id}` : scheduleEventHref(e),
+      exchangeId: e.spareExchange?.id ?? null,
       closedNote:
         e.status === "done"
           ? `Done ${e.completedAt ? formatDate(e.completedAt) : ""}${e.completedById ? ` by ${completers.get(e.completedById) ?? "—"}` : ""}${e.completionNote ? ` — ${e.completionNote}` : ""}`
@@ -88,6 +92,27 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader title="Tasks" subtitle="Work set for each other, and the deal's own assignments — one list." />
+      {upForGrabs.length > 0 && (
+        <section className="card mb-6 p-0" aria-label="Up for grabs" style={{ borderColor: "var(--warn-line)" }}>
+          <div className="px-4 py-3">
+            <h2 className="text-[15px] font-semibold">Up for grabs</h2>
+            <p className="text-[12.5px] text-[var(--text-subtle)]">Anyone in the field team or operations can take these. Once taken, it becomes that person&apos;s task.</p>
+          </div>
+          <ul className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+            {upForGrabs.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3" style={{ background: "var(--warn-bg)" }}>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">Spare light exchange · {x.society.name}</p>
+                  <p className="text-[12.5px] text-[var(--text-muted)]">
+                    Bring {x.plannedGive} working, collect {x.plannedCollect} faulty · gate pass {x.number} · waiting since {formatDate(x.createdAt)}
+                  </p>
+                </div>
+                <Link href={`/admin/spare-lights/${x.id}`} className="btn-primary btn-sm">Take it</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <TasksClient
         rows={rows}
         me={actor.id}

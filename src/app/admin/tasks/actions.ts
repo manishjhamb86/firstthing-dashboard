@@ -83,6 +83,10 @@ async function loadForAct(id: string): Promise<
   if (!actor) return { error: "Your session is no longer valid. Sign in again." };
   const task = await db.scheduledEvent.findUnique({ where: { id } });
   if (!task) return { error: "That task no longer exists." };
+  // A spare-light exchange's task is moved by its exchange (2026-12-08): it
+  // closes when the signed gate pass is uploaded, never by hand here.
+  const exchange = await db.spareExchange.findUnique({ where: { taskId: id }, select: { id: true } });
+  if (exchange) return { error: "This is a spare-light exchange — open it to record the visit; it closes when the signed gate pass is uploaded." };
   if (!mayActOnTask(actor.id, task, isOperations(actor.team))) {
     logger.warn("task.act_refused", { actorId: actor.id, taskId: id });
     return { error: "Only the person it is assigned to, whoever set it, or operations can change it." };

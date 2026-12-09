@@ -1,3 +1,4 @@
+import { savingsFromPrinted } from "@/lib/circuit-load";
 import { excludedKwhAt, hasExclusion, replacedLightCount, type Exclusion } from "@/lib/circuit-load";
 // FEAT-020 — the demo savings report's arithmetic and its refusal rules,
 // as a pure module. Same convention as portal-authority.ts and
@@ -244,8 +245,12 @@ export function buildDemoReport(input: {
     figures: {
       preInstallBaselineTotal,
       postInstallAverageTotal,
+      // One circuit: the printed-figure sum its report shows (2026-12-09).
       measuredSavingsPct:
-        ((preInstallBaselineTotal - postInstallAverageTotal) / replacedBaselineTotal) * 100,
+        built.length === 1
+          ? savingsFromPrinted(built[0].preInstallBaseline, built[0].postInstallAverage, built[0].exclusion) ??
+            ((preInstallBaselineTotal - postInstallAverageTotal) / replacedBaselineTotal) * 100
+          : ((preInstallBaselineTotal - postInstallAverageTotal) / replacedBaselineTotal) * 100,
       agreedSavingsPct:
         (built.reduce((s, c) => s + c.agreedSavedKwhPerDay, 0) / replacedBaselineTotal) * 100,
       societyLightCount,

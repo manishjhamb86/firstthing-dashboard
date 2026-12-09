@@ -253,8 +253,9 @@ export function describeExclusion(
     lines.push("The kept fixtures' draw comes off the after figure too, because they drew the same before and after.");
   }
   const comparable = before === null || xr === null ? null : before - xr;
-  const pct =
-    comparable !== null && after !== null && x !== null && before! - x > 0 ? ((comparable - after) / (before! - x)) * 100 : null;
+  // The same printed-figure sum the reports headline (2026-12-09): the line
+  // shows 22.54, 8.92 and 1.30, so its result is worked from exactly those.
+  const pct = comparable !== null && after !== null && x !== null && before! - x > 0 ? savingsFromPrinted(before!, after, ex) : null;
   const top = xr !== null && xr > 0 ? `${f2(before!)} − ${f2(xr)} − ${after === null ? "after" : f2(after)}` : `${f2(before ?? 0)} − ${after === null ? "after" : f2(after)}`;
   const formula =
     before !== null && x !== null

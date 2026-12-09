@@ -10337,3 +10337,12 @@ scan is enough as the stored challan, and the out-of-State stock question (see t
 - four more, by hundredths.
 
 The production run is still waiting on the user's go-ahead.
+
+**Corrected the same day (user-caught): the wrong report was kept, and 64.09 vs 64.12.**
+- **The demo savings report format is the one that stays.** The demo report pages, the portal card and the deal's report page are back to `DemoReportView`. The circuit's post-installation page and the portal's post-installation page now show the deal's demo savings report standing on that demo (`findDemoReportFor`, `src/components/post-install-report.tsx`; only a shared one for the society). Where none has been generated yet, they show the day-by-day record. `demo-savings-docs.tsx` is removed.
+- **Every saving is worked out from the figures as printed** (`savingsFromPrinted`, `circuit-load.ts`): baseline, average and the kept fittings' draw at two decimals. (22.54 − 8.92) ÷ (22.54 − 1.30) = 64.12%, never the unseen 22.539 / 8.923 / 1.296 giving 64.09% beside a formula reading 64.12. It extends the 2026-12-03 rule for demo averages to the kept draw, the per-day saving and the period summary (a single-baseline period uses the printed average). The demo report works its measured figure out from its own snapshot the same way, so an already-shared version agrees with its formula.
+
+**Light-count to-do** (user-asked: visible until every one is fixed; they fix them one by one): `/admin/rescale-check` (Lighting → Light-count fixes).
+- `loadRescaleMismatches` reads live which entries' stored baseline differs from the formula.
+- **Apply corrected figure** (main admin account; `applyRescaleRecompute`) updates one entry, logs the old figure, resyncs the circuit and re-derives its published months.
+- A standing notification ("Light-count figures to fix") stays in the bell until the list is empty.

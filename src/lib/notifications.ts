@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/format-date";
 import { duesSettings, loadSocietyDues } from "@/lib/dues-loader";
 import { loadShowcaseAdmin } from "@/lib/star-showcase-loader";
 import { db } from "@/lib/db";
+import { loadRescaleMismatches } from "@/lib/rescale-mismatch";
 import { circuitName } from "@/lib/meter-view";
 import { isCircuitInactive } from "@/lib/circuit-standing";
 import {
@@ -54,6 +55,7 @@ export const NOTIFICATION_KIND_LABEL: Record<string, string> = {
   demo_readings_missing: "Demo readings missing",
   showcase_review: "Star partner to review",
   spares_exchange_open: "Spare lights to exchange",
+  rescale_recompute: "Light-count figures to fix",
   billing_hold_soon: "Goes on hold soon",
   billing_termination_due: "Termination date passed",
 };
@@ -91,6 +93,7 @@ export function notificationActionLabel(kind: string): string {
   if (kind === "replacement_followup_open") return "Open circuit →";
   if (kind === "showcase_review") return "Review →";
   if (kind === "spares_exchange_open") return "Take it →";
+  if (kind === "rescale_recompute") return "Fix them →";
   return "Open meter →";
 }
 
@@ -752,6 +755,35 @@ const openShowcaseNotifications = cache(async (): Promise<Notification[]> => {
 });
 
 /**
+ * Light-count changes still carrying the figure from before the formula
+ * changed (2026-12-09, user-asked: visible until every one is fixed). One
+ * row; it disappears by itself when the last entry matches.
+ */
+const openRescaleRecomputeNotifications = cache(async (): Promise<Notification[]> => {
+  const rows = await loadRescaleMismatches();
+  if (rows.length === 0) return [];
+  const societies = [...new Set(rows.map((r) => r.societyName))];
+  return [
+    {
+      id: "rescale-recompute",
+      kind: "rescale_recompute",
+      message: `${rows.length} light-count change${rows.length === 1 ? "" : "s"} still carry the old baseline: ${societies.join(", ")}.`,
+      openedAt: new Date("2026-12-09T00:00:00Z").toISOString(),
+      closedAt: null,
+      closedReason: null,
+      acknowledgedAt: null,
+      raiseCount: 1,
+      subject: "Light-count figures",
+      societyName: null,
+      societyId: null,
+      circuitLabel: null,
+      ownerLabel: null,
+      href: "/admin/rescale-check",
+    },
+  ];
+});
+
+/**
  * Spare-light exchanges nobody has taken yet (2026-12-08): a society replaced
  * faulty lights with its spares and someone needs to bring fresh ones. Taking
  * the exchange is the act that clears it. Derived, like every other source.
@@ -804,6 +836,7 @@ export const openNotifications = cache(async (): Promise<Notification[]> => {
     ...followUpNotifications,
     ...(await openShowcaseNotifications()),
     ...(await openSpareExchangeNotifications()),
+    ...(await openRescaleRecomputeNotifications()),
   ];
   return all
     .filter((n) => !isDefaulterNotification(n, defaulterIds))

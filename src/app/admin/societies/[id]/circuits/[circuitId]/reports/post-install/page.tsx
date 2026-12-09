@@ -1,4 +1,5 @@
 import { PostInstallDoc } from "../post-install-doc";
+import { findDemoReportFor, PostInstallSavingsReport } from "@/components/post-install-report";
 import { db } from "@/lib/db";
 import { resolveAdmin, requireAdminPage } from "@/lib/admin-permissions";
 import { reportTitle } from "@/lib/report-title";
@@ -34,5 +35,11 @@ export default async function PostInstallReportPage({
   const { demo: demoParam } = await searchParams;
   const report = await loadCircuitReport(circuitId, demoParam ?? null);
   if (!report || report.society.id !== id) notFound();
-return <PostInstallDoc report={report} backHref={`/admin/societies/${id}/circuits/${circuitId}`} />;
+  // The demo savings report standing on this demo is the post-installation
+  // savings report (2026-12-09): one report, one format.
+  if (report.demo?.id) {
+    const demoReport = await findDemoReportFor(report.demo.id);
+    if (demoReport) return <PostInstallSavingsReport report={demoReport} backHref={`/admin/societies/${id}/circuits/${circuitId}`} />;
+  }
+  return <PostInstallDoc report={report} backHref={`/admin/societies/${id}/circuits/${circuitId}`} />;
 }

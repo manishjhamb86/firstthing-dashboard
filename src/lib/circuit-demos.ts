@@ -1,4 +1,4 @@
-import { excludedKwhAt, type Exclusion } from "@/lib/circuit-load";
+import { savingsFromPrinted, type Exclusion } from "@/lib/circuit-load";
 /**
  * A circuit's benchmark, derived from the demos that count.
  *
@@ -151,11 +151,7 @@ export function demoSavingsPct(rawPre: number | null, rawPost: number | null, ex
   // Worked from the averages at the two places they are shown (2026-12-03,
   // the user's rule): (23.80 − 7.83) ÷ 23.80 = 67.10%, never an unseen
   // 23.798333 giving 67.09%.
-  const pre = Math.round(rawPre * 100) / 100;
-  const post = Math.round(rawPost * 100) / 100;
-  const replacedPre = pre - excludedKwhAt(pre, ex);
-  if (replacedPre <= 0) return null;
-  return ((pre - post) / replacedPre) * 100;
+  return savingsFromPrinted(rawPre, rawPost, ex);
 }
 
 /**

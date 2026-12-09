@@ -58,5 +58,6 @@ export function notificationCategory(kind: string): NotificationCategory {
   if (kind === "replacement_followup_open") return "followup";
   if (kind === "showcase_review") return "showcase";
   if (kind === "spares_exchange_open") return "spares";
+  if (kind === "rescale_recompute") return "billing";
   return "meter";
 }

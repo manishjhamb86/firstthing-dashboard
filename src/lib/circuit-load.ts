@@ -506,11 +506,27 @@ export const SAVINGS_SUSPECT_ABOVE = 80;
  * reports a saving lower than the retrofit actually achieved (2026-09-26,
  * user-specified).
  */
-export function savingsPct(baselineKwh: number, dayKwh: number, ex?: Exclusion): number | null {
-  const replacedBaseline = baselineKwh - excludedKwhAt(baselineKwh, ex);
-  if (replacedBaseline <= 0) return null;
+/** Two decimals — the precision every kWh figure is printed at. */
+export const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * A saving worked from the figures as they are printed (2026-12-03 for the
+ * demo's averages, extended 2026-12-09 to the kept draw and every report):
+ * (22.54 − 8.92) ÷ (22.54 − 1.30) = 64.12%, never unseen 22.539 / 8.923 /
+ * 1.296 giving 64.09% beside a formula that reads 64.12.
+ */
+export function savingsFromPrinted(beforeKwh: number, afterKwh: number, ex?: Exclusion): number | null {
+  const before = r2(beforeKwh);
+  const kept = r2(excludedKwhAt(before, ex));
+  const comparable = r2(comparableBaseline(before, ex));
+  const replaced = before - kept;
+  if (replaced <= 0) return null;
   // Fixtures taken off the circuit come off the before side only (2026-09-27).
-  return ((comparableBaseline(baselineKwh, ex) - dayKwh) / replacedBaseline) * 100;
+  return ((comparable - r2(afterKwh)) / replaced) * 100;
+}
+
+export function savingsPct(baselineKwh: number, dayKwh: number, ex?: Exclusion): number | null {
+  return savingsFromPrinted(baselineKwh, dayKwh, ex);
 }
 
 export function savingsBand(pct: number): SavingsBand {
@@ -939,6 +955,14 @@ export function periodSavingsSummary(
       : () => baselineAt;
   const live = days.filter((d) => !d.excluded);
   const avg = averageKwh(live);
+  // One baseline over the whole period (the usual case): worked from the
+  // printed average and baseline, so the report's own figures reproduce it.
+  const baselines = new Set(live.map((d) => resolve(d.date)));
+  if (avg !== null && baselines.size === 1) {
+    const b = [...baselines][0];
+    const pct = b === null ? null : savingsFromPrinted(b, avg, ex);
+    return { averageKwh: avg, savingsPct: pct, band: pct === null ? null : savingsBand(pct), warn: pct !== null && pct < SAVINGS_WARN_BELOW };
+  }
   let savedSum = 0;
   let replacedSum = 0;
   for (const d of live) {

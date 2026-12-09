@@ -36,10 +36,11 @@ describe("kept lights of the same kind — share of the measured figure", () => 
 
   it("the saving is (before − after) ÷ (before − X)", () => {
     const x = (28.6633 / 63) * 8;
-    expect(savingsPct(28.6633, 12.53, hydePark)).toBeCloseTo(((28.6633 - 12.53) / (28.6633 - x)) * 100, 10);
+    // Worked from the printed figures (2026-12-09): 28.66, 12.53 and X to two decimals.
+    expect(savingsPct(28.6633, 12.53, hydePark)).toBeCloseTo(((28.66 - 12.53) / (28.66 - Math.round(x * 100) / 100)) * 100, 1);
     // 64.47% on the replaced lights, where the gross figure would be 56.28%.
     expect(savingsPct(28.6633, 12.53, hydePark)!.toFixed(2)).toBe("64.47");
-    expect(savingsPct(28.6633, 12.53)!.toFixed(2)).toBe("56.29");
+    expect(savingsPct(28.6633, 12.53)!.toFixed(2)).toBe("56.28") // (28.66 − 12.53) ÷ 28.66, the printed figures;
   });
 
   it("a line only partly replaced keeps the rest", () => {

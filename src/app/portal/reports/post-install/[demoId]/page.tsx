@@ -6,6 +6,7 @@ import { reportTitle } from "@/lib/report-title";
 import { portalDemoFor } from "@/lib/portal-demo-reports";
 import { loadCircuitReport } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/report-data";
 import { PostInstallDoc } from "@/app/admin/societies/[id]/circuits/[circuitId]/reports/post-install-doc";
+import { findDemoReportFor, PostInstallSavingsReport } from "@/components/post-install-report";
 
 export const dynamic = "force-dynamic";
 
@@ -32,5 +33,7 @@ export default async function PortalPostInstallDocPage({ params }: { params: Pro
   const report = await loadCircuitReport(demo.circuitId, demo.id);
   if (!report || report.society.id !== viewer.societyId) notFound();
   if (!report.demo?.lightReplacementDate) notFound();
+  const demoReport = await findDemoReportFor(demo.id, { sharedOnly: true });
+  if (demoReport) return <PostInstallSavingsReport report={demoReport} backHref="/portal/documents" />;
   return <PostInstallDoc report={report} backHref="/portal/documents" />;
 }

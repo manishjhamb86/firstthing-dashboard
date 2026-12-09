@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { logChange } from "@/lib/change-log";
+import { isSuperAdmin } from "@/lib/super-admin";
 import { db } from "@/lib/db";
 import { resolveAdmin } from "@/lib/admin-permissions";
 import { rederiveInvoiceMonthsAfterRescale } from "@/lib/invoice-rederive";
@@ -545,4 +547,45 @@ export async function removeExcludedDeviceLine(lineId: string, reason: string): 
   });
   revalidatePath(`/admin/societies/${line.circuit.societyId}/circuits/${line.circuitId}`);
   return {};
+}
+
+/**
+ * Apply the corrected figure to one light-count change (2026-12-09, the
+ * user's to-do: "I will fix them one by one"). The entry keeps its count and
+ * date; only its rescaled baseline is worked out again with the formula. The
+ * old figure goes to the change log and the published months from its date
+ * on are re-derived, as recording a change does. Main admin account only.
+ */
+export async function applyRescaleRecompute(eventId: string): Promise<{ error?: string; message?: string }> {
+  const gate = await requireRescaleOps();
+  if ("error" in gate) return gate;
+  if (!isSuperAdmin(gate.actorEmail)) {
+    logger.warn("circuit.rescale_recompute_refused", { actorId: gate.actorId, eventId, reason: "not_main_admin" });
+    return { error: "Applying a corrected light-count figure is for the main admin account." };
+  }
+  const event = await db.benchmarkRescaleEvent.findUnique({ where: { id: eventId }, include: { circuit: { select: { societyId: true } } } });
+  if (!event || event.voidedAt) return { error: "That entry is no longer on record." };
+  const basis = await rescaleBasisFor(event.circuitId);
+  const expected = rescaledBaselineFor({ ...basis, newLightCount: event.newLightCount });
+  if (Math.abs(expected - event.rescaledBaseline) < 0.005) return { message: "Already matches — nothing to change." };
+  await db.$transaction(async (tx) => {
+    await tx.benchmarkRescaleEvent.update({ where: { id: eventId }, data: { rescaledBaseline: expected, previousBaseline: basis.commissionedBaseline } });
+    await logChange(tx, {
+      entity: "benchmark_rescale_event",
+      entityId: eventId,
+      kind: "rescale_recomputed",
+      circuitId: event.circuitId,
+      field: "rescaledBaseline",
+      oldValue: event.rescaledBaseline,
+      newValue: expected,
+      reason: "Recomputed with kept fittings' draw left as it was, from the commissioned figures",
+      actorId: gate.actorId,
+    });
+    await resyncCircuitFigures(tx, event.circuitId, gate.actorId);
+  });
+  logger.info("circuit.rescale_recomputed", { actorId: gate.actorId, eventId, circuitId: event.circuitId, was: event.rescaledBaseline, now: expected });
+  await rederiveAfter(event.circuitId, event.effectiveDate, gate.actorId);
+  revalidatePath("/admin/rescale-check");
+  revalidatePath(`/admin/societies/${event.circuit.societyId}/circuits/${event.circuitId}`);
+  return { message: `${event.rescaledBaseline.toFixed(2)} → ${expected.toFixed(2)} kWh/day. Published months from ${event.effectiveDate.toISOString().slice(0, 7)} on were re-worked.` };
 }

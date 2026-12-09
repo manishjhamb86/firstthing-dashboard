@@ -18,6 +18,7 @@ import { inspectionSummary } from "@/lib/inspection";
 import { Card, CardTitle, ChartPending, PageHeader, StatusChip } from "@/components/ui";
 import Link from "next/link";
 import { PORTAL_AUTHORITY_LABEL } from "@/lib/status-maps";
+import { DemoReportView } from "@/components/demo-report-view";
 import { OfferCard } from "./offer-card";
 import { StarShowcase } from "./star-showcase";
 import { OwnPaymentRating } from "@/components/own-payment-rating";
@@ -869,15 +870,12 @@ export default async function PortalHomePage() {
                 {all.length > 1 ? ` — ${dealLabel(report.pipeline.serviceLine, report.pipeline.dealScope)}` : ""}
               </CardTitle>
               <p className="mb-4 text-sm" style={{ color: "var(--text-muted)" }}>
-                Measured on the demo circuit
-                {` — ${report.measuredSavingsPct.toFixed(2)}% saved`}, with the daily readings behind every figure.
+                Measured on the metered demo circuits, with the daily readings behind every figure.
               </p>
-              {/* One savings report (2026-12-09): the card links to the
-                  post-installation savings report rather than drawing a
-                  second, differently laid-out copy of it here. */}
+              <DemoReportView report={report} />
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href={`/portal/reports/demo/${report.id}`} className="btn-secondary">
-                  Open the savings report
+                  Open &amp; download
                 </Link>
                 {reportDemos
                   .filter((d) => report.demoIds.includes(d.id))
@@ -888,6 +886,11 @@ export default async function PortalHomePage() {
                         <Link href={`/portal/reports/pre-install/${d.id}`} className="btn-secondary">
                           Pre-installation report{which}
                         </Link>
+                        {d.lightReplacementDate && (
+                          <Link href={`/portal/reports/post-install/${d.id}`} className="btn-secondary">
+                            Post-installation savings report{which}
+                          </Link>
+                        )}
                       </span>
                     );
                   })}

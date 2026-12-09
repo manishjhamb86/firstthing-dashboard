@@ -28,7 +28,7 @@ const recorded = (replaced: number, removed: number) =>
 describe("kept fixtures recorded at the full installation (2026-09-27)", () => {
   it("as at the demo, the 8 kept come off both sides — the demo's own figure", () => {
     const ex = exclusionFromDevices([recorded(8, 0)], "demo");
-    expect(savingsPct(B, DAY, ex)!).toBeCloseTo(((B - DAY) / (B - (B / 63) * 8)) * 100, 6);
+    expect(savingsPct(B, DAY, ex)!).toBeCloseTo(((B - DAY) / (B - (B / 63) * 8)) * 100, 1); // printed-figure rounding (2026-12-09)
     expect(replacedLightCount(63, ex)).toBe(55);
   });
 
@@ -50,14 +50,14 @@ describe("kept fixtures recorded at the full installation (2026-09-27)", () => {
   it("some replaced, the rest kept: only the rest is deducted", () => {
     const ex = exclusionFromDevices([recorded(5, 0)], "monitoring");
     const x = (B / 63) * 3;
-    expect(savingsPct(B, DAY, ex)!).toBeCloseTo(((B - DAY) / (B - x)) * 100, 6);
+    expect(savingsPct(B, DAY, ex)!).toBeCloseTo(((B - DAY) / (B - x)) * 100, 1); // printed-figure rounding (2026-12-09)
     expect(replacedLightCount(63, ex)).toBe(60);
   });
 
   it("taken off the circuit: deducted from the before side only", () => {
     const ex = exclusionFromDevices([recorded(0, 8)], "monitoring");
     const xr = (B / 63) * 8;
-    expect(savingsPct(B, DAY, ex)!).toBeCloseTo(((B - xr - DAY) / (B - xr)) * 100, 6); // 66.8%
+    expect(savingsPct(B, DAY, ex)!).toBeCloseTo(((B - xr - DAY) / (B - xr)) * 100, 1); // printed-figure rounding (2026-12-09) // 66.8%
     expect(replacedLightCount(63, ex)).toBe(55);
     // The ceiling is on the circuit as it now stands.
     expect(benchmarkCeiling(B, 64.47, ex)).toBeCloseTo(B - xr - 0.6447 * (B - xr), 6);

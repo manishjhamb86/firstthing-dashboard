@@ -162,6 +162,8 @@ export function AppShell({
       showMeters && { href: "/admin/meters", label: "Meters", icon: Zap },
       showReadings && { href: "/admin/readings", label: "Monthly readings", icon: Zap },
       showMonitoring && { href: "/admin/demo-monitoring", label: "Demos in progress", icon: Zap },
+      // Until every light-count change carries the corrected figure (2026-12-09).
+      showMonitoring && { href: "/admin/rescale-check", label: "Light-count fixes", icon: Zap },
       // Moved here from Settings (2026-10-17, user-caught).
       showCatalog && { href: "/admin/device-catalog", label: "Light fittings catalog", icon: Zap },
     ]),

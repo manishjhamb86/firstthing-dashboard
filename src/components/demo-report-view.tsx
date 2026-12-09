@@ -1,5 +1,5 @@
 import type { DemoReportCircuit, DemoReportReading } from "@/lib/demo-report";
-import { replacedLikeLights } from "@/lib/circuit-load";
+import { replacedLikeLights, savingsFromPrinted } from "@/lib/circuit-load";
 import { dayAxis, formatDate } from "@/lib/format-date";
 import { ExclusionNote } from "@/components/exclusion-note";
 import { circuitLabelOf } from "@/lib/meter-view";
@@ -51,6 +51,14 @@ export function DemoReportView({
   // (2026-12-09: "53 demo lights stand in for 750" when 44 were replaced).
   const replacedLights = circuits.reduce((n, c) => n + (c.exclusion ? replacedLikeLights(c.exclusion) : c.meteredLightCount), 0) || report.meteredLightCount;
   const keptLights = Math.max(0, report.meteredLightCount - replacedLights);
+  // The measured figure from the report's own printed figures (2026-12-09):
+  // a single circuit's (before − after) ÷ (before − kept), so the formula the
+  // report shows and the figure beside it agree — a stored 64.09% beside a
+  // formula reading 64.12% was two answers to one sum.
+  const measuredPct =
+    circuits.length === 1
+      ? savingsFromPrinted(circuits[0].preInstallBaseline, circuits[0].postInstallAverage, circuits[0].exclusion) ?? report.measuredSavingsPct
+      : report.measuredSavingsPct;
 
   // The figure that governs is the benchmark each circuit carries — what the
   // agreement says and what the bill is computed from. Derived from the
@@ -100,7 +108,7 @@ export function DemoReportView({
           <BarRow label="After" value={after} share={afterShare} tone="var(--chart-mark)" note="post-install average" />
           <p className="mt-2 text-xs" style={{ color: "var(--text-subtle)" }}>
             Saves <span className="num font-semibold" style={{ color: "var(--text)" }}>{kwh(before - after)} kWh/day</span>{" "}
-            — measured {report.measuredSavingsPct.toFixed(2)}%
+            — measured {measuredPct.toFixed(2)}%
           </p>
         </div>
 

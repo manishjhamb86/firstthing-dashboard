@@ -27,7 +27,7 @@ const STATE: Record<ReviewState, { label: string; tone: ChipTone }> = {
   reviewed: { label: "Reviewed", tone: "ok" },
 };
 
-const FLAG_TONE: Record<ReviewFlag["kind"], ChipTone> = { society: "bad", date: "warn", unread: "warn", unknown_society: "warn" };
+const FLAG_TONE: Record<ReviewFlag["kind"], ChipTone> = { society: "bad", date: "warn", unread: "warn", unknown_society: "warn", type: "warn" };
 
 export function ReviewListClient({ rows }: { rows: ReviewRow[] }) {
   const [view, setView] = useState<View>("todo");

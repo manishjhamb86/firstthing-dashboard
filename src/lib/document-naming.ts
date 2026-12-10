@@ -65,10 +65,25 @@ export function namingDateLabel(doc: {
 
 export type ReviewState = "not_read" | "ready" | "reviewed";
 
-export type ReviewFlag = { kind: "society" | "date" | "unread" | "unknown_society"; text: string };
+export type ReviewFlag = { kind: "society" | "date" | "unread" | "unknown_society" | "type"; text: string };
+
+/** The filed type a reading's "documentKind" names, or null when it names
+ *  none of the reviewed types (an invoice, "other", nothing). */
+export function docTypeFromKind(kind: string | null | undefined): (typeof REVIEWED_DOC_TYPES)[number] | null {
+  const k = (kind ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (!k) return null;
+  if (k.startsWith("agreement")) return "agreement";
+  if (k.startsWith("savingsreport") || k === "savings") return "savingsReport";
+  if (k.startsWith("preinstallation") || k.startsWith("predemo")) return "preDemoReport";
+  if (k.startsWith("postinstallation") || k.startsWith("postdemo")) return "postDemoReport";
+  if (k.startsWith("inspection")) return "inspectionReport";
+  if (k.startsWith("gatepass")) return "gatePass";
+  return null;
+}
 
 type ReadingLike = {
   status: string;
+  documentKind?: string | null;
   societyName: string | null;
   matchedSocietyId: string | null;
   reportPeriod: string | null;
@@ -105,6 +120,8 @@ export function reviewFlags(
   if (!reading) return [];
   if (reading.status !== "ok") return [{ kind: "unread", text: "AI couldn’t read it — check it by eye" }];
   const flags: ReviewFlag[] = [];
+  const readType = docTypeFromKind(reading.documentKind);
+  if (readType && readType !== doc.docType) flags.push({ kind: "type", text: "Different kind of document" });
   if (reading.matchedSocietyId && reading.matchedSocietyId !== doc.societyId) {
     flags.push({ kind: "society", text: "Different society" });
   } else if (!reading.matchedSocietyId && reading.societyName) {

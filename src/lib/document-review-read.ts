@@ -13,7 +13,7 @@ import { settleAgreementDates } from "@/lib/document-dates";
 import { s3, S3_BUCKET } from "@/lib/s3";
 import { logger } from "@/lib/logger";
 import { proposeSociety } from "@/lib/invoice-intake";
-import { REVIEWED_DOC_TYPES } from "@/lib/document-naming";
+import { REVIEWED_DOC_TYPES, docTypeFromKind } from "@/lib/document-naming";
 import { readWithOneRetry, withModelFallback } from "@/lib/gemini-models";
 
 let client: GoogleGenAI | null = null;
@@ -72,14 +72,18 @@ const KIND_HINT: Record<string, string> = {
 };
 
 function prompt(docType: string): string {
-  return `This should be ${KIND_HINT[docType] ?? "a document about a residential society"} in India.
+  return `It was filed as ${KIND_HINT[docType] ?? "a document about a residential society"} in India — but files are
+sometimes filed under the wrong type, so judge what it ACTUALLY is from the page itself.
 Read only these things, each with "sourceText": the words on the page it was read from, verbatim
 (with the page, e.g. "Date: 03/12/2025 (page 14)"). If you cannot point to text, the value is "".
 
 1. societyName — the residential society / apartment complex the document is ABOUT, as written.
    Never FirsThing, BlueStonez or EnergiTrack; never a facility-management company.
-2. documentKind — one of: agreement, savings report, pre-installation report, post-installation report,
-   inspection report, gate pass, invoice, other.
+2. documentKind — what the page actually is, one of: agreement, savings report, pre-installation report,
+   post-installation report, inspection report, gate pass, invoice, other.
+   A savings report shows energy / kWh consumption and a savings percentage for a month or period;
+   a gate pass is a short permit or challan listing items or people going in or out of the premises, with signatures;
+   a pre-/post-installation report shows daily readings before / after the lights were replaced.
 3. documentDate — the date the document itself carries (a report's date, a pass's date, a visit's date), YYYY-MM-DD.
 4. reportMonth — the month a report is FOR (e.g. "Savings for June 2026" → 2026-06), YYYY-MM; "" when not a monthly report.
 5. preparedOn — agreements only: the date the agreement is made / prepared, usually on the FIRST page ("made on 27th November 2025"), YYYY-MM-DD.
@@ -163,8 +167,9 @@ export async function readDocumentForReview(documentId: string): Promise<{ ok: b
   const month = /^\d{4}-\d{2}$/.test(read.reportMonth.value) ? read.reportMonth.value : null;
   // An agreement's numeric dates are settled by the document's own certain
   // dates and its order (prepared ≤ stamp paper ≤ signed) — document-dates.ts.
+  const isAgreement = (docTypeFromKind(read.documentKind) ?? doc.docType) === "agreement";
   const settled =
-    doc.docType === "agreement"
+    isAgreement
       ? settleAgreementDates({ preparedText: read.preparedOn.sourceText || read.preparedOn.value, signedText: read.signedOn.sourceText || read.signedOn.value, others: read.otherDates ?? [] })
       : null;
   const data = {

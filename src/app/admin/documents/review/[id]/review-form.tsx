@@ -15,6 +15,8 @@ const monthName = (p: string) => (/^\d{4}-\d{2}$/.test(p) ? monthLabel(p) : p);
 export function ReviewForm(props: {
   documentId: string;
   docType: string;
+  startType: string;
+  types: { id: string; label: string }[];
   reviewed: boolean;
   hasReading: boolean;
   current: { societyId: string; period: string };
@@ -25,6 +27,7 @@ export function ReviewForm(props: {
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [docType, setDocType] = useState(props.startType);
   const [societyId, setSocietyId] = useState<string | null>(props.start.societyId);
   const [period, setPeriod] = useState(props.start.period);
   const [issuedAt, setIssuedAt] = useState(props.start.issuedAt);
@@ -39,10 +42,12 @@ export function ReviewForm(props: {
 
   const societyName = props.societies.find((s) => s.id === societyId)?.label ?? "";
   const targetPeriod =
-    props.docType === "gatePass" ? issuedAt.slice(0, 7) : props.docType === "agreement" ? (signedOn || preparedOn || period).slice(0, 7) : period;
+    docType === "gatePass" ? issuedAt.slice(0, 7) : docType === "agreement" ? (signedOn || preparedOn || period).slice(0, 7) : period;
   const moves = societyId !== props.current.societyId;
+  const typeMoves = docType !== props.docType;
+  const typeName = props.types.find((t) => t.id === docType)?.label ?? docType;
   const monthMoves = targetPeriod !== props.current.period;
-  const agreementDiffers = props.docType === "agreement" && props.agreementSignedAt && signedOn && signedOn !== props.agreementSignedAt;
+  const agreementDiffers = docType === "agreement" && props.agreementSignedAt && signedOn && signedOn !== props.agreementSignedAt;
 
   function save() {
     setError(null);
@@ -50,7 +55,7 @@ export function ReviewForm(props: {
     if (!societyId) return setError("Choose the society this document belongs to.");
     start(async () => {
       try {
-        const r = await reviewDocument({ documentId: props.documentId, societyId, period, issuedAt, documentDate, preparedOn, signedOn, note });
+        const r = await reviewDocument({ documentId: props.documentId, societyId, docType, period, issuedAt, documentDate, preparedOn, signedOn, note });
         if (r.error) return setError(r.error);
         setMessage(r.message ?? "Reviewed.");
         if (r.href) router.push(r.href);
@@ -86,15 +91,25 @@ export function ReviewForm(props: {
     <Card className="flex flex-col gap-4 p-5">
       <CardTitle>{props.reviewed ? "Reviewed — correct it if needed" : "Confirm the society and dates"}</CardTitle>
 
+      <Field label="Document type" htmlFor="rv-type">
+        <select id="rv-type" className="field" value={docType} onChange={(e) => setDocType(e.target.value)}>
+          {props.types.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+
       <Field label="Society" htmlFor="rv-society">
         <SearchSelect id="rv-society" options={props.societies} value={societyId} onCommit={setSocietyId} placeholder="Type a society's name" />
       </Field>
 
-      {props.docType === "gatePass" ? (
+      {docType === "gatePass" ? (
         <Field label="Date and time on the pass" htmlFor="rv-issued">
           <input id="rv-issued" type="datetime-local" className="field field-auto" value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} />
         </Field>
-      ) : props.docType === "agreement" ? (
+      ) : docType === "agreement" ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Prepared on (page 1)" htmlFor="rv-prepared">
             <input id="rv-prepared" type="date" className="field" value={preparedOn} onChange={(e) => setPreparedOn(e.target.value)} />
@@ -105,7 +120,7 @@ export function ReviewForm(props: {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={props.docType === "inspectionReport" ? "Month of the visit" : "Month it is for"} htmlFor="rv-period">
+          <Field label={docType === "inspectionReport" ? "Month of the visit" : "Month it is for"} htmlFor="rv-period">
             <input id="rv-period" type="month" className="field" value={period} onChange={(e) => setPeriod(e.target.value)} />
           </Field>
           <Field label="Date on the document (if any)" htmlFor="rv-date">
@@ -117,6 +132,7 @@ export function ReviewForm(props: {
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-sunken)] px-4 py-3 text-[13.5px]">
         <b>When you mark it reviewed</b>
         <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5">
+          {typeMoves && <li>It is re-filed as a {typeName.toLowerCase()}.</li>}
           {moves && <li>It moves to {societyName}&apos;s documents{monthMoves ? `, under ${monthName(targetPeriod)}` : ""}.</li>}
           {!moves && monthMoves && <li>It moves to {monthName(targetPeriod)}.</li>}
           <li>It is renamed by the naming rule: society, type and date.</li>
@@ -149,7 +165,7 @@ export function ReviewForm(props: {
 
       <div className="flex flex-wrap items-center gap-2.5">
         <button type="button" className="btn-tone-ok" disabled={pending || !societyId} onClick={save}>
-          {pending ? "Saving…" : moves ? `Move and show to ${societyName}` : props.reviewed ? "Save the correction" : `Mark reviewed — show to ${societyName}`}
+          {pending ? "Saving…" : typeMoves ? `Re-file as ${typeName.toLowerCase()}` : moves ? `Move and show to ${societyName}` : props.reviewed ? "Save the correction" : `Mark reviewed — show to ${societyName}`}
         </button>
         <button type="button" className="btn-neutral" disabled={pending} onClick={readAgain}>
           {props.hasReading ? "Read again with AI" : "Read it with AI now"}

@@ -6,7 +6,7 @@ import { Card, CardTitle, PageHeader, StatusChip } from "@/components/ui";
 import { DOCUMENT_TYPES } from "@/lib/document-catalog";
 import { formatDate, formatDateTime, monthLabel } from "@/lib/format-date";
 import { publicS3Url } from "@/lib/s3";
-import { needsReview, readingPeriod, reviewFlags, reviewState } from "@/lib/document-naming";
+import { REVIEWED_DOC_TYPES, docTypeFromKind, needsReview, readingPeriod, reviewFlags, reviewState } from "@/lib/document-naming";
 import { ReviewForm } from "./review-form";
 
 export const dynamic = "force-dynamic";
@@ -46,14 +46,18 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
   const url = publicS3Url(doc.s3Key);
   const ext = (doc.s3Key.split(".").pop() ?? "").toLowerCase();
   const evidence = (r?.evidence ?? {}) as Record<string, string | undefined>;
-  const rp = r && r.status === "ok" ? readingPeriod(doc.docType, r) : null;
+  const readType = r && r.status === "ok" ? docTypeFromKind(r.documentKind) : null;
+  const typeFlag = flags.find((f) => f.kind === "type");
+  const startType = state !== "reviewed" && typeFlag && readType ? readType : doc.docType;
+  const typeLabel = (t: string) => DOCUMENT_TYPES.find((x) => x.id === t)?.label ?? t;
+  const rp = r && r.status === "ok" ? readingPeriod(startType, r) : null;
 
   // What the form starts on: the record, except where AI found a clear value
   // the record does not match — the reviewer still confirms every field.
   const start = {
     societyId: state !== "reviewed" && matched ? matched.id : doc.societyId,
     period: state !== "reviewed" && rp ? rp : doc.period,
-    issuedAt: doc.issuedAt ? doc.issuedAt.toISOString().slice(0, 16) : "",
+    issuedAt: doc.issuedAt ? doc.issuedAt.toISOString().slice(0, 16) : r?.documentDate ? `${day(r.documentDate)}T00:00` : "",
     documentDate: day(doc.documentDate ?? r?.documentDate),
     preparedOn: day(doc.preparedOn ?? r?.preparedOn),
     signedOn: day(doc.signedOn ?? r?.signedOn ?? agreementOnRecord?.signedAt),
@@ -97,6 +101,14 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
         </Card>
 
         <div className="flex min-w-0 flex-[1_1_480px] flex-col gap-5">
+          {typeFlag && state !== "reviewed" && (
+            <div className="rounded-2xl border border-[var(--warn-line)] bg-[var(--warn-bg)] px-4 py-3 text-[var(--warn-fg)]">
+              <b>
+                This reads as a {typeLabel(readType ?? "").toLowerCase()}, but it is filed as a {type.toLowerCase()}.
+              </b>{" "}
+              The form below starts on {typeLabel(readType ?? "").toLowerCase()} — check it against the file and save to re-file it.
+            </div>
+          )}
           {societyFlag && state !== "reviewed" && (
             <div className="rounded-2xl border border-[var(--bad-line)] bg-[var(--bad-bg)] px-4 py-3 text-[var(--bad-fg)]">
               <b>
@@ -123,6 +135,13 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
                   </tr>
                 </thead>
                 <tbody>
+                  <Row
+                    label="Document type"
+                    differs={!!typeFlag}
+                    onRecord={type}
+                    read={r?.status === "ok" ? (readType ? typeLabel(readType) : r.documentKind ?? "") : ""}
+                    quote={evidence.documentKind}
+                  />
                   <Row
                     label="Society"
                     differs={!!societyFlag}
@@ -166,6 +185,8 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
           <ReviewForm
             documentId={doc.id}
             docType={doc.docType}
+            startType={startType}
+            types={REVIEWED_DOC_TYPES.map((t) => ({ id: t, label: typeLabel(t) }))}
             reviewed={state === "reviewed"}
             hasReading={!!r}
             current={{ societyId: doc.societyId, period: doc.period }}
@@ -186,7 +207,7 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
                         ? "Reviewed and shown to the society"
                         : h.kind === "document_unreviewed"
                           ? "Taken off the society's portal"
-                          : `${h.field === "society" ? "Society" : h.field === "period" ? "Month" : "File name"}: ${String(h.oldValue)} → ${String(h.newValue)}`}
+                          : `${h.field === "society" ? "Society" : h.field === "period" ? "Month" : h.field === "docType" ? "Type" : "File name"}: ${String(h.oldValue)} → ${String(h.newValue)}`}
                       {h.actorId && actors.get(h.actorId) ? ` · ${actors.get(h.actorId)}` : ""}
                       {h.reason ? ` · ${h.reason}` : ""}
                     </span>

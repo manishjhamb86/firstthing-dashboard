@@ -8,6 +8,7 @@ import { resolveAdmin } from "@/lib/admin-permissions";
 import { documentType } from "@/lib/document-catalog";
 import { buildDocumentKey, type DocType } from "@/lib/document-keys";
 import { namingDateLabel, needsReview } from "@/lib/document-naming";
+import { DOCUMENT_TYPES } from "@/lib/document-catalog";
 import { logChange } from "@/lib/change-log";
 import { logger } from "@/lib/logger";
 import { s3, S3_BUCKET } from "@/lib/s3";
@@ -40,6 +41,9 @@ async function actorFor(docType: string) {
 export async function reviewDocument(input: {
   documentId: string;
   societyId: string;
+  /** A corrected document type (2026-12-10, user-caught: a savings report
+   *  filed as a gate pass). Re-files it in that type's slot. */
+  docType?: string;
   period?: string;
   issuedAt?: string;
   documentDate?: string;
@@ -56,21 +60,28 @@ export async function reviewDocument(input: {
   if ("error" in r) return { error: r.error };
   const actor = r.actor;
   if (!needsReview(doc.docType)) return { error: "This kind of document is not reviewed here." };
+  const docType = input.docType ?? doc.docType;
+  if (!needsReview(docType)) return { error: "Choose one of the listed document types." };
+  if (docType !== doc.docType) {
+    const r2 = await actorFor(docType);
+    if ("error" in r2) return { error: r2.error };
+  }
+  const typeChanged = docType !== doc.docType;
 
   const society = await db.society.findUnique({ where: { id: input.societyId }, select: { id: true, name: true } });
   if (!society) return { error: "Choose the society this document belongs to." };
 
-  const preparedOn = doc.docType === "agreement" ? isoDay(input.preparedOn) : null;
-  const signedOn = doc.docType === "agreement" ? isoDay(input.signedOn) : null;
+  const preparedOn = docType === "agreement" ? isoDay(input.preparedOn) : null;
+  const signedOn = docType === "agreement" ? isoDay(input.signedOn) : null;
   const documentDate = isoDay(input.documentDate);
-  let issuedAt: Date | null = doc.issuedAt;
+  let issuedAt: Date | null = docType === "gatePass" ? doc.issuedAt : null;
   let period = input.period ?? doc.period;
 
-  if (doc.docType === "gatePass") {
+  if (docType === "gatePass") {
     if (!input.issuedAt || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.issuedAt)) return { error: "Enter the date and time printed on the pass." };
     issuedAt = new Date(`${input.issuedAt}:00Z`);
     period = input.issuedAt.slice(0, 7);
-  } else if (doc.docType === "agreement") {
+  } else if (docType === "agreement") {
     if (input.signedOn && !signedOn) return { error: "The signed-on date is not a valid date." };
     if (input.preparedOn && !preparedOn) return { error: "The prepared-on date is not a valid date." };
     if (preparedOn && signedOn && signedOn < preparedOn) return { error: "An agreement cannot be signed before it was prepared." };
@@ -84,13 +95,14 @@ export async function reviewDocument(input: {
   }
 
   const slotChanged =
+    typeChanged ||
     society.id !== doc.societyId ||
-    (doc.docType === "gatePass" ? issuedAt?.getTime() !== doc.issuedAt?.getTime() : period !== doc.period);
+    (docType === "gatePass" ? issuedAt?.getTime() !== doc.issuedAt?.getTime() : period !== doc.period);
 
   let version = doc.version;
   if (slotChanged) {
     const latest = await db.storedDocument.findFirst({
-      where: issuedAt && doc.docType === "gatePass" ? { societyId: society.id, docType: doc.docType, issuedAt } : { societyId: society.id, docType: doc.docType, period, issuedAt: null },
+      where: issuedAt && docType === "gatePass" ? { societyId: society.id, docType, issuedAt } : { societyId: society.id, docType, period, issuedAt: null },
       orderBy: { version: "desc" },
       select: { version: true },
     });
@@ -99,10 +111,10 @@ export async function reviewDocument(input: {
 
   // The name and place follow the record.
   const extension = (doc.s3Key.split(".").pop() ?? "bin").toLowerCase();
-  const dateLabel = namingDateLabel({ docType: doc.docType, period, issuedAt, documentDate, preparedOn, signedOn });
+  const dateLabel = namingDateLabel({ docType, period, issuedAt, documentDate, preparedOn, signedOn });
   let newKey = "";
   for (let v = version; v < version + 20; v++) {
-    const k = buildDocumentKey({ society: society.name, month: period, docType: doc.docType as DocType, dateLabel, identifier: `v${v}`, extension });
+    const k = buildDocumentKey({ society: society.name, month: period, docType: docType as DocType, dateLabel, identifier: `v${v}`, extension });
     const taken = k !== doc.s3Key && (await db.storedDocument.findFirst({ where: { s3Key: k, id: { not: doc.id } }, select: { id: true } }));
     if (!taken) {
       newKey = k;
@@ -142,12 +154,13 @@ export async function reviewDocument(input: {
       data: {
         societyId: society.id,
         period,
-        issuedAt: doc.docType === "gatePass" ? issuedAt : doc.issuedAt,
+        docType,
+        issuedAt: docType === "gatePass" ? issuedAt : null,
         version,
         s3Key: newKey,
         fileName: newName,
         originalFileName: doc.originalFileName ?? doc.fileName,
-        documentDate: doc.docType === "gatePass" ? issuedAt : documentDate,
+        documentDate: docType === "gatePass" ? issuedAt : documentDate,
         preparedOn,
         signedOn,
         reviewedAt: new Date(),
@@ -159,7 +172,9 @@ export async function reviewDocument(input: {
     if (newKey !== doc.s3Key) {
       await tx.agreement.updateMany({ where: { executedS3Key: doc.s3Key }, data: { executedS3Key: newKey, executedFileName: newName } });
     }
+    const typeLabel = (t: string) => DOCUMENT_TYPES.find((x) => x.id === t)?.label ?? t;
     const changes: [string, unknown, unknown][] = [
+      ["docType", typeLabel(doc.docType), typeLabel(docType)],
       ["society", doc.society.name, society.name],
       ["period", doc.period, period],
       ["fileName", doc.fileName, newName],
@@ -189,7 +204,9 @@ export async function reviewDocument(input: {
     select: { id: true },
   });
   return {
-    message: society.id !== doc.societyId ? `Moved to ${society.name} and shown on their portal.` : `Reviewed — shown on ${society.name}'s portal.`,
+    message: typeChanged
+      ? `Re-filed as ${DOCUMENT_TYPES.find((x) => x.id === docType)?.label ?? docType}${society.id !== doc.societyId ? ` under ${society.name}` : ""} and shown on their portal.`
+      : society.id !== doc.societyId ? `Moved to ${society.name} and shown on their portal.` : `Reviewed — shown on ${society.name}'s portal.`,
     href: next ? `/admin/documents/review/${next.id}` : "/admin/documents/review",
   };
 }

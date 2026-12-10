@@ -73,3 +73,22 @@ describe("review", () => {
     expect(reviewFlags({ docType: "gatePass", societyId: "a", period: "2026-11" }, reading({ status: "failed" }))[0].kind).toBe("unread");
   });
 });
+
+import { docTypeFromKind } from "@/lib/document-naming";
+
+describe("document type read by AI (2026-12-10)", () => {
+  it("maps the reader's words to a filed type", () => {
+    expect(docTypeFromKind("savings report")).toBe("savingsReport");
+    expect(docTypeFromKind("gate pass")).toBe("gatePass");
+    expect(docTypeFromKind("Post-installation report")).toBe("postDemoReport");
+    expect(docTypeFromKind("pre-installation report")).toBe("preDemoReport");
+    expect(docTypeFromKind("invoice")).toBeNull();
+    expect(docTypeFromKind("")).toBeNull();
+  });
+  it("flags a savings report filed as a gate pass", () => {
+    const reading = { status: "ok", documentKind: "savings report", societyName: null, matchedSocietyId: null, reportPeriod: null, documentDate: null, preparedOn: null, signedOn: null };
+    const flags = reviewFlags({ docType: "gatePass", societyId: "s", period: "2026-11" }, reading);
+    expect(flags.map((f) => f.kind)).toContain("type");
+    expect(reviewFlags({ docType: "savingsReport", societyId: "s", period: "2026-11" }, reading).map((f) => f.kind)).not.toContain("type");
+  });
+});

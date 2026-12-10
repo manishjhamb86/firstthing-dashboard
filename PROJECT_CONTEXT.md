@@ -10431,3 +10431,14 @@ and only then the upload time. Upload times are never rewritten — the detail l
 Same day, user-asked: the month tabs and the order within them follow the document's own date too, and a document
 with no date of its own (not yet reviewed or read) is placed and labelled by the month it is filed for — never by
 its upload day. Back office tabs and the portal's month groups use the same rule.
+
+**2026-12-10 — a document filed as the wrong type can be re-filed (user-caught: a savings report filed as a gate
+pass).** The AI reader was told "this should be a gate pass", so it said so; it is now told what the file was filed
+as and that it may be wrong, to judge the kind from the page (with what a savings report vs a gate pass looks like),
+and agreement-date settling follows the kind it read. `docTypeFromKind` (`document-naming.ts`, tested) maps the
+reading to a filed type, and `reviewFlags` flags "Different kind of document". The review page shows a Document type
+row (on record vs AI read) and a banner, and the form has a Document type select that starts on the type AI read.
+Saving with another type re-files the document in that type's slot: next version there, renamed by the naming rule,
+copied in storage, `issuedAt` cleared unless it becomes a gate pass, and the change logged (field `docType`). Needs
+the permission of both types. Verified 9/9 in a browser on dev with a fixture (removed); the test PDF stays in the
+bucket under `Documents/ATS_Greens_Paradiso/` (PutObject-only credentials).

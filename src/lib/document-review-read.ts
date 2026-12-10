@@ -203,7 +203,7 @@ export async function readDocumentForReview(documentId: string): Promise<{ ok: b
 /** The next document waiting for its first reading: oldest filed first. */
 export async function nextDocumentToRead(): Promise<string | null> {
   const d = await db.storedDocument.findFirst({
-    where: { voidedAt: null, reviewedAt: null, aiReading: null, docType: { in: [...REVIEWED_DOC_TYPES] } },
+    where: { voidedAt: null, reviewedAt: null, reuploadRequestedAt: null, aiReading: null, docType: { in: [...REVIEWED_DOC_TYPES] } },
     orderBy: { uploadedAt: "asc" },
     select: { id: true },
   });

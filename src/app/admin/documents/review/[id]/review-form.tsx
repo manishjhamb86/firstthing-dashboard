@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { Card, CardTitle, Field } from "@/components/ui";
 import { SearchSelect, type SearchSelectOption } from "@/components/search-select";
 import { monthLabel } from "@/lib/format-date";
-import { readDocumentNow, reviewDocument, unreviewDocument } from "../actions";
+import { clearReupload, markForReupload, readDocumentNow, reviewDocument, unreviewDocument } from "../actions";
 
 type Start = { societyId: string; period: string; issuedAt: string; documentDate: string; preparedOn: string; signedOn: string };
 
@@ -19,6 +19,8 @@ export function ReviewForm(props: {
   types: { id: string; label: string }[];
   reviewed: boolean;
   hasReading: boolean;
+  nextId: string | null;
+  reupload: { reason: string } | null;
   current: { societyId: string; period: string };
   start: Start;
   societies: SearchSelectOption[];
@@ -39,6 +41,8 @@ export function ReviewForm(props: {
   const [message, setMessage] = useState<string | null>(null);
   const [unreviewing, setUnreviewing] = useState(false);
   const [reason, setReason] = useState("");
+  const [marking, setMarking] = useState(false);
+  const [reuploadReason, setReuploadReason] = useState("");
 
   const societyName = props.societies.find((s) => s.id === societyId)?.label ?? "";
   const targetPeriod =
@@ -73,6 +77,27 @@ export function ReviewForm(props: {
       if (r.error) return setError(r.error);
       setMessage(r.message ?? null);
       setTimeout(() => router.refresh(), 45_000);
+    });
+  }
+
+  function markReupload() {
+    setError(null);
+    start(async () => {
+      const r = await markForReupload(props.documentId, reuploadReason);
+      if (r.error) return setError(r.error);
+      setMessage(r.message ?? null);
+      if (r.href) router.push(r.href);
+      else router.refresh();
+    });
+  }
+
+  function clearMarker() {
+    setError(null);
+    start(async () => {
+      const r = await clearReupload(props.documentId);
+      if (r.error) return setError(r.error);
+      setMessage(r.message ?? null);
+      router.refresh();
     });
   }
 
@@ -170,15 +195,46 @@ export function ReviewForm(props: {
         <button type="button" className="btn-neutral" disabled={pending} onClick={readAgain}>
           {props.hasReading ? "Read again with AI" : "Read it with AI now"}
         </button>
+        {props.reupload ? (
+          <button type="button" className="btn-ghost" disabled={pending} onClick={clearMarker}>
+            This copy is fine — clear the marker
+          </button>
+        ) : (
+          !marking && (
+            <button type="button" className="btn-ghost" onClick={() => setMarking(true)}>
+              Mark for re-upload
+            </button>
+          )
+        )}
         {props.reviewed && !unreviewing && (
           <button type="button" className="btn-ghost" onClick={() => setUnreviewing(true)}>
             Take off the portal
           </button>
         )}
-        <Link href="/admin/documents/review" className="ml-auto text-[13px] font-semibold">
-          Skip for now
+        <Link href={props.nextId ? `/admin/documents/review/${props.nextId}` : "/admin/documents/review"} className="ml-auto text-[13px] font-semibold">
+          {props.nextId ? "Skip — next document" : "Skip for now"}
         </Link>
       </div>
+
+      {marking && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="What is wrong with this copy?" htmlFor="rv-reupload">
+            <input
+              id="rv-reupload"
+              className="field"
+              placeholder="e.g. Only page 1 scanned · unreadable · wrong file"
+              value={reuploadReason}
+              onChange={(e) => setReuploadReason(e.target.value)}
+            />
+          </Field>
+          <button type="button" className="btn-tone-bad" disabled={pending || !reuploadReason.trim()} onClick={markReupload}>
+            Mark for re-upload
+          </button>
+          <button type="button" className="btn-ghost" onClick={() => setMarking(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
 
       {unreviewing && (
         <div className="flex flex-wrap items-end gap-2">

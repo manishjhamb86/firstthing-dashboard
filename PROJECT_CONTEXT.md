@@ -10442,3 +10442,14 @@ Saving with another type re-files the document in that type's slot: next version
 copied in storage, `issuedAt` cleared unless it becomes a gate pass, and the change logged (field `docType`). Needs
 the permission of both types. Verified 9/9 in a browser on dev with a fixture (removed); the test PDF stays in the
 bucket under `Documents/ATS_Greens_Paradiso/` (PutObject-only credentials).
+
+**2026-12-11 — a document can be marked for re-upload, and review moves on to the next one (user-asked).**
+`StoredDocument.reuploadRequestedAt/ById/reuploadReason` (migration `20261211090000_document_reupload_marker`,
+additive). On the review page, **Mark for re-upload** with a reason saying what is wrong with the copy. The document
+leaves the default "Not reviewed" list (and the header counts), goes under a **Needs a new copy** tab with its
+reason, comes off the society's portal if it was reviewed, and the AI reader skips it. Its page shows a banner with
+**Upload the correct copy** (the Documents page with type and society preselected), and **This copy is fine — clear
+the marker**. Reviewing a marked document clears the marker. Both acts are logged. **Next document:** reviewing,
+marking, and "Skip — next document" go to the document after this one in the list's own order (filed oldest first,
+still to review, not marked), wrapping round. Before, saving always went back to the oldest one that AI had read.
+Verified 8/8 in a browser on dev (fixtures removed).

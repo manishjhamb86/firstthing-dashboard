@@ -24,17 +24,27 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
       aiReading: true,
       uploadedBy: { select: { name: true, email: true } },
       reviewedBy: { select: { name: true, email: true } },
+      reuploadRequestedBy: { select: { name: true, email: true } },
     },
   });
   if (!doc || !needsReview(doc.docType)) notFound();
 
-  const [societies, agreementOnRecord, history] = await Promise.all([
+  // The next document in the list's default order, for "Skip for now".
+  const queue = { voidedAt: null, reviewedAt: null, reuploadRequestedAt: null, docType: { in: [...REVIEWED_DOC_TYPES] }, id: { not: doc.id } };
+  const [societies, agreementOnRecord, history, laterDoc, firstDoc] = await Promise.all([
     db.society.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, location: true } }),
     doc.docType === "agreement"
       ? db.agreement.findFirst({ where: { pipeline: { societyId: doc.societyId }, signedAt: { not: null } }, orderBy: { signedAt: "desc" }, select: { signedAt: true, pipelineId: true } })
       : null,
     db.changeLog.findMany({ where: { entity: "stored_document", entityId: doc.id }, orderBy: { at: "desc" }, take: 10 }),
+    db.storedDocument.findFirst({
+      where: { ...queue, OR: [{ uploadedAt: { gt: doc.uploadedAt } }, { uploadedAt: doc.uploadedAt, id: { gt: doc.id } }] },
+      orderBy: [{ uploadedAt: "asc" }, { id: "asc" }],
+      select: { id: true },
+    }),
+    db.storedDocument.findFirst({ where: queue, orderBy: [{ uploadedAt: "asc" }, { id: "asc" }], select: { id: true } }),
   ]);
+  const nextId = laterDoc?.id ?? firstDoc?.id ?? null;
   const actorIds = [...new Set(history.map((h) => h.actorId).filter((x): x is string => !!x))];
   const actors = new Map((await db.adminUser.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true, email: true } })).map((a) => [a.id, a.name ?? a.email]));
 
@@ -101,6 +111,15 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
         </Card>
 
         <div className="flex min-w-0 flex-[1_1_480px] flex-col gap-5">
+          {doc.reuploadRequestedAt && (
+            <div className="rounded-2xl border border-[var(--bad-line)] bg-[var(--bad-bg)] px-4 py-3 text-[var(--bad-fg)]">
+              <b>Marked for re-upload</b> by {doc.reuploadRequestedBy?.name ?? doc.reuploadRequestedBy?.email ?? "—"} on {formatDate(doc.reuploadRequestedAt)}: {doc.reuploadReason}.{" "}
+              It is out of the review list and hidden from {doc.society.name}.{" "}
+              <Link href={`/admin/documents?type=${doc.docType}&societyId=${doc.societyId}`} className="font-semibold underline">
+                Upload the correct copy
+              </Link>
+            </div>
+          )}
           {typeFlag && state !== "reviewed" && (
             <div className="rounded-2xl border border-[var(--warn-line)] bg-[var(--warn-bg)] px-4 py-3 text-[var(--warn-fg)]">
               <b>
@@ -189,6 +208,8 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
             types={REVIEWED_DOC_TYPES.map((t) => ({ id: t, label: typeLabel(t) }))}
             reviewed={state === "reviewed"}
             hasReading={!!r}
+            nextId={nextId}
+            reupload={doc.reuploadRequestedAt ? { reason: doc.reuploadReason ?? "" } : null}
             current={{ societyId: doc.societyId, period: doc.period }}
             start={start}
             societies={societies.map((s) => ({ id: s.id, label: s.name, sublabel: s.location ?? undefined }))}
@@ -207,6 +228,10 @@ export default async function ReviewDocumentPage({ params }: { params: Promise<{
                         ? "Reviewed and shown to the society"
                         : h.kind === "document_unreviewed"
                           ? "Taken off the society's portal"
+                          : h.kind === "document_reupload_requested"
+                            ? "Marked for re-upload"
+                            : h.kind === "document_reupload_cleared"
+                              ? "Re-upload marker cleared"
                           : `${h.field === "society" ? "Society" : h.field === "period" ? "Month" : h.field === "docType" ? "Type" : "File name"}: ${String(h.oldValue)} → ${String(h.newValue)}`}
                       {h.actorId && actors.get(h.actorId) ? ` · ${actors.get(h.actorId)}` : ""}
                       {h.reason ? ` · ${h.reason}` : ""}

@@ -26,6 +26,7 @@ export default async function DocumentReviewPage() {
         society: { select: { name: true } },
         aiReading: true,
         reviewedBy: { select: { name: true, email: true } },
+        reuploadRequestedBy: { select: { name: true, email: true } },
       },
     }),
     db.society.findMany({ select: { id: true, name: true } }),
@@ -65,13 +66,16 @@ export default async function DocumentReviewPage() {
       state,
       read,
       flags,
+      reupload: d.reuploadRequestedAt
+        ? { reason: d.reuploadReason ?? "", by: `${d.reuploadRequestedBy?.name ?? d.reuploadRequestedBy?.email ?? "—"}, ${formatDate(d.reuploadRequestedAt)}` }
+        : null,
       reviewedBy: d.reviewedAt ? `by ${d.reviewedBy?.name ?? d.reviewedBy?.email ?? "—"}, ${formatDate(d.reviewedAt)}` : null,
     };
   });
 
-  const notRead = rows.filter((r) => r.state === "not_read").length;
-  const ready = rows.filter((r) => r.state === "ready").length;
-  const mismatched = rows.filter((r) => r.state === "ready" && r.flags.some((f) => f.kind === "society" || f.kind === "date")).length;
+  const notRead = rows.filter((r) => r.state === "not_read" && !r.reupload).length;
+  const ready = rows.filter((r) => r.state === "ready" && !r.reupload).length;
+  const mismatched = rows.filter((r) => r.state === "ready" && !r.reupload && r.flags.some((f) => f.kind === "society" || f.kind === "date")).length;
   const reviewed = rows.filter((r) => r.state === "reviewed").length;
   const total = rows.length;
   const hoursLeft = Math.ceil(notRead / 2);

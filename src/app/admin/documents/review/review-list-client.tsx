@@ -17,9 +17,10 @@ export type ReviewRow = {
   read: { society: string; detail: string; failed: boolean } | null;
   flags: ReviewFlag[];
   reviewedBy: string | null;
+  reupload: { reason: string; by: string } | null;
 };
 
-type View = "todo" | "reviewed" | "all";
+type View = "todo" | "reupload" | "reviewed" | "all";
 
 const STATE: Record<ReviewState, { label: string; tone: ChipTone }> = {
   not_read: { label: "Not read yet", tone: "neu" },
@@ -35,14 +36,16 @@ export function ReviewListClient({ rows }: { rows: ReviewRow[] }) {
   const [onlyMismatch, setOnlyMismatch] = useState(false);
 
   const counts = {
-    todo: rows.filter((r) => r.state !== "reviewed").length,
+    todo: rows.filter((r) => r.state !== "reviewed" && !r.reupload).length,
+    reupload: rows.filter((r) => r.reupload).length,
     reviewed: rows.filter((r) => r.state === "reviewed").length,
     all: rows.length,
   };
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return rows.filter((r) => {
-      if (view === "todo" && r.state === "reviewed") return false;
+      if (view === "todo" && (r.state === "reviewed" || r.reupload)) return false;
+      if (view === "reupload" && !r.reupload) return false;
       if (view === "reviewed" && r.state !== "reviewed") return false;
       if (onlyMismatch && !r.flags.some((f) => f.kind === "society" || f.kind === "date")) return false;
       const hay = `${r.fileName} ${r.originalFileName ?? ""} ${r.society} ${r.type} ${r.read?.society ?? ""}`.toLowerCase();
@@ -57,6 +60,7 @@ export function ReviewListClient({ rows }: { rows: ReviewRow[] }) {
           {(
             [
               ["todo", "Not reviewed"],
+              ["reupload", "Needs a new copy"],
               ["reviewed", "Reviewed"],
               ["all", "All"],
             ] as const
@@ -79,7 +83,7 @@ export function ReviewListClient({ rows }: { rows: ReviewRow[] }) {
 
       {shown.length === 0 ? (
         <p className="border-t border-[var(--border-subtle)] px-5 py-8 text-center text-[var(--text-muted)]">
-          {view === "todo" && !q && !onlyMismatch ? "Every filed document has been reviewed." : "Nothing matches."}
+          {view === "todo" && !q && !onlyMismatch ? "Every filed document has been reviewed." : view === "reupload" && !q ? "No document is waiting for a new copy." : "Nothing matches."}
         </p>
       ) : (
         <div className="relative overflow-x-auto">
@@ -95,7 +99,7 @@ export function ReviewListClient({ rows }: { rows: ReviewRow[] }) {
             </thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={r.id} style={r.state === "ready" ? { background: "var(--warn-bg)" } : undefined}>
+                <tr key={r.id} style={r.state === "ready" && !r.reupload ? { background: "var(--warn-bg)" } : undefined}>
                   <td>
                     <div className="font-semibold break-all">{r.fileName}</div>
                     <div className="text-[12.5px] text-[var(--text-subtle)]">
@@ -129,17 +133,28 @@ export function ReviewListClient({ rows }: { rows: ReviewRow[] }) {
                     )}
                   </td>
                   <td>
-                    <StatusChip tone={STATE[r.state].tone}>{r.state === "reviewed" ? "✓ Reviewed" : STATE[r.state].label}</StatusChip>
-                    <div className="mt-1 text-[12.5px] text-[var(--text-subtle)]">
-                      {r.state === "reviewed" ? `On the portal · ${r.reviewedBy}` : `Hidden from ${r.society}`}
-                    </div>
+                    {r.reupload ? (
+                      <>
+                        <StatusChip tone="bad">Needs a new copy</StatusChip>
+                        <div className="mt-1 text-[12.5px] text-[var(--text-subtle)]">
+                          {r.reupload.reason} · {r.reupload.by}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <StatusChip tone={STATE[r.state].tone}>{r.state === "reviewed" ? "✓ Reviewed" : STATE[r.state].label}</StatusChip>
+                        <div className="mt-1 text-[12.5px] text-[var(--text-subtle)]">
+                          {r.state === "reviewed" ? `On the portal · ${r.reviewedBy}` : `Hidden from ${r.society}`}
+                        </div>
+                      </>
+                    )}
                   </td>
                   <td className="text-right">
                     <Link
                       href={`/admin/documents/review/${r.id}`}
-                      className={r.state === "ready" ? "btn-tone-warn whitespace-nowrap" : r.state === "not_read" ? "btn-neutral whitespace-nowrap" : "btn-outline whitespace-nowrap"}
+                      className={r.reupload ? "btn-outline whitespace-nowrap" : r.state === "ready" ? "btn-tone-warn whitespace-nowrap" : r.state === "not_read" ? "btn-neutral whitespace-nowrap" : "btn-outline whitespace-nowrap"}
                     >
-                      {r.state === "ready" ? "Review" : r.state === "not_read" ? "Review without AI" : "Open"}
+                      {r.reupload ? "Open" : r.state === "ready" ? "Review" : r.state === "not_read" ? "Review without AI" : "Open"}
                     </Link>
                   </td>
                 </tr>

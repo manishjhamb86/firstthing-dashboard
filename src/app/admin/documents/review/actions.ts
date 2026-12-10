@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { resolveAdmin } from "@/lib/admin-permissions";
 import { documentType } from "@/lib/document-catalog";
 import { buildDocumentKey, type DocType } from "@/lib/document-keys";
-import { namingDateLabel, needsReview } from "@/lib/document-naming";
+import { REVIEWED_DOC_TYPES, namingDateLabel, needsReview } from "@/lib/document-naming";
 import { DOCUMENT_TYPES } from "@/lib/document-catalog";
 import { logChange } from "@/lib/change-log";
 import { logger } from "@/lib/logger";
@@ -29,6 +29,23 @@ async function actorFor(docType: string) {
     return { error: `Reviewing this document needs the ${permission.replace("_", " ")} permission.` } as const;
   }
   return { actor } as const;
+}
+
+/**
+ * The document after this one in the review list's default order (filed
+ * oldest first, still to review, not marked for re-upload), wrapping round to
+ * the start (2026-12-11, user-caught: saving went back to the first one).
+ */
+async function nextInQueue(after: { id: string; uploadedAt: Date }): Promise<string | null> {
+  const where = { voidedAt: null, reviewedAt: null, reuploadRequestedAt: null, docType: { in: [...REVIEWED_DOC_TYPES] }, id: { not: after.id } };
+  const later = await db.storedDocument.findFirst({
+    where: { ...where, OR: [{ uploadedAt: { gt: after.uploadedAt } }, { uploadedAt: after.uploadedAt, id: { gt: after.id } }] },
+    orderBy: [{ uploadedAt: "asc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  if (later) return later.id;
+  const first = await db.storedDocument.findFirst({ where, orderBy: [{ uploadedAt: "asc" }, { id: "asc" }], select: { id: true } });
+  return first?.id ?? null;
 }
 
 /**
@@ -166,6 +183,9 @@ export async function reviewDocument(input: {
         reviewedAt: new Date(),
         reviewedById: actor.id,
         reviewNote: note,
+        reuploadRequestedAt: null,
+        reuploadRequestedById: null,
+        reuploadReason: null,
       },
     });
     // An agreement's executed scan points at the same file.
@@ -198,16 +218,12 @@ export async function reviewDocument(input: {
   revalidatePath("/admin/documents/review");
   revalidatePath(`/admin/societies/${doc.societyId}`);
   revalidatePath(`/admin/societies/${society.id}`);
-  const next = await db.storedDocument.findFirst({
-    where: { voidedAt: null, reviewedAt: null, docType: { in: ["agreement", "savingsReport", "preDemoReport", "postDemoReport", "inspectionReport", "gatePass"] }, aiReading: { isNot: null } },
-    orderBy: { uploadedAt: "asc" },
-    select: { id: true },
-  });
+  const next = await nextInQueue(doc);
   return {
     message: typeChanged
       ? `Re-filed as ${DOCUMENT_TYPES.find((x) => x.id === docType)?.label ?? docType}${society.id !== doc.societyId ? ` under ${society.name}` : ""} and shown on their portal.`
       : society.id !== doc.societyId ? `Moved to ${society.name} and shown on their portal.` : `Reviewed — shown on ${society.name}'s portal.`,
-    href: next ? `/admin/documents/review/${next.id}` : "/admin/documents/review",
+    href: next ? `/admin/documents/review/${next}` : "/admin/documents/review",
   };
 }
 
@@ -239,4 +255,48 @@ export async function readDocumentNow(documentId: string): Promise<Result> {
   });
   logger.info("document_review.read_requested", { actorId: r.actor.id, documentId: doc.id });
   return { message: "Reading it now — this page shows the result in a minute." };
+}
+
+/**
+ * Mark a filed document for re-upload: the copy on file is the wrong one
+ * (2026-12-11, user-asked). It leaves the review queue and the society's
+ * portal; the reason says what a correct copy must be. Moves on to the next.
+ */
+export async function markForReupload(documentId: string, reason: string): Promise<Result & { href?: string }> {
+  const doc = await db.storedDocument.findUnique({ where: { id: documentId }, select: { id: true, docType: true, uploadedAt: true, reviewedAt: true, societyId: true, voidedAt: true } });
+  if (!doc || doc.voidedAt) return { error: "That document is not on record." };
+  const r = await actorFor(doc.docType);
+  if ("error" in r) return { error: r.error };
+  if (!reason.trim()) return { error: "Say what is wrong with this copy, so the right one can be uploaded." };
+  await db.$transaction(async (tx) => {
+    await tx.storedDocument.update({
+      where: { id: doc.id },
+      data: { reuploadRequestedAt: new Date(), reuploadRequestedById: r.actor.id, reuploadReason: reason.trim(), reviewedAt: null, reviewedById: null },
+    });
+    await logChange(tx, { entity: "stored_document", entityId: doc.id, kind: "document_reupload_requested", oldValue: doc.reviewedAt?.toISOString() ?? null, reason: reason.trim(), actorId: r.actor.id });
+  });
+  logger.info("document_review.reupload_requested", { actorId: r.actor.id, documentId: doc.id, wasReviewed: !!doc.reviewedAt });
+  revalidatePath("/admin/documents/review");
+  revalidatePath(`/admin/societies/${doc.societyId}`);
+  const next = await nextInQueue(doc);
+  return {
+    message: doc.reviewedAt ? "Marked for re-upload and taken off the society's portal." : "Marked for re-upload.",
+    href: next ? `/admin/documents/review/${next}` : "/admin/documents/review",
+  };
+}
+
+/** Clear the re-upload marker: the copy on file is fine after all. */
+export async function clearReupload(documentId: string): Promise<Result> {
+  const doc = await db.storedDocument.findUnique({ where: { id: documentId }, select: { id: true, docType: true, reuploadReason: true } });
+  if (!doc) return { error: "That document is not on record." };
+  const r = await actorFor(doc.docType);
+  if ("error" in r) return { error: r.error };
+  await db.$transaction(async (tx) => {
+    await tx.storedDocument.update({ where: { id: doc.id }, data: { reuploadRequestedAt: null, reuploadRequestedById: null, reuploadReason: null } });
+    await logChange(tx, { entity: "stored_document", entityId: doc.id, kind: "document_reupload_cleared", oldValue: doc.reuploadReason, actorId: r.actor.id });
+  });
+  logger.info("document_review.reupload_cleared", { actorId: r.actor.id, documentId: doc.id });
+  revalidatePath(`/admin/documents/review/${doc.id}`);
+  revalidatePath("/admin/documents/review");
+  return { message: "Back in the review list." };
 }

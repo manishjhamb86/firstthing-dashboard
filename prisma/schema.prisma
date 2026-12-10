@@ -713,14 +713,15 @@ model AdminUser {
   monthlyCloseEmailsSent  MonthlyCloseEmail[] @relation("MonthlyCloseEmailSentBy")
   emailsSent              EmailLog[]          @relation("EmailLogSentBy")
 
-  customerVisitsLogged   CustomerVisit[] @relation("CustomerVisitLoggedBy")
-  customerVisitsReviewed CustomerVisit[] @relation("CustomerVisitReviewedBy")
-  customerVisitsVoided   CustomerVisit[] @relation("CustomerVisitVoidedBy")
+  customerVisitsLogged             CustomerVisit[]     @relation("CustomerVisitLoggedBy")
+  customerVisitsReviewed           CustomerVisit[]     @relation("CustomerVisitReviewedBy")
+  customerVisitsVoided             CustomerVisit[]     @relation("CustomerVisitVoidedBy")
+  storedDocumentsReviewed          StoredDocument[]    @relation("StoredDocumentReviewedBy")
+  storedDocumentsReuploadRequested StoredDocument[]    @relation("StoredDocumentReuploadBy")
+  keptFittingChangesRecorded       KeptFittingChange[] @relation("KeptFittingChangeRecordedBy")
+  keptFittingChangesVoided         KeptFittingChange[] @relation("KeptFittingChangeVoidedBy")
 
   @@map("admin_users")
-  storedDocumentsReviewed StoredDocument[] @relation("StoredDocumentReviewedBy")
-  keptFittingChangesRecorded KeptFittingChange[] @relation("KeptFittingChangeRecordedBy")
-  keptFittingChangesVoided   KeptFittingChange[] @relation("KeptFittingChangeVoidedBy")
 }
 
 // ── Deal & pipeline (COMP-01), MS-03 scope only ──────────────────────────
@@ -3925,12 +3926,12 @@ model CircuitDevice {
   // even if the rescale event that introduced it is later voided — the
   // line survives, it just loses its "added via" provenance note.
   addedViaRescaleEvent BenchmarkRescaleEvent? @relation("CircuitDeviceAddedViaRescale", fields: [addedViaRescaleEventId], references: [id], onDelete: SetNull)
+  keptChanges          KeptFittingChange[]
 
   @@index([circuitId])
   @@index([demoId])
   @@index([addedViaRescaleEventId])
   @@map("circuit_devices")
-  keptChanges KeptFittingChange[]
 }
 
 // ── CAP — water tank monitoring (user-specified 2026-08-25) ────────────────
@@ -4887,21 +4888,28 @@ model StoredDocument {
   /// is filed under — after a Hyde Park report sat in Arihant Arden's portal.
   /// AI reads it first (DocumentAiReading); reviewing records who confirmed
   /// it. Null = not reviewed, hidden from the society.
-  reviewedAt   DateTime? @map("reviewed_at")
-  reviewedById String?   @map("reviewed_by_id")
-  reviewNote   String?   @map("review_note")
+  reviewedAt            DateTime? @map("reviewed_at")
+  reviewedById          String?   @map("reviewed_by_id")
+  reviewNote            String?   @map("review_note")
+  /// Marked for re-upload in review (2026-12-11, user-asked): the uploaded
+  /// copy is the wrong one — unreadable, incomplete, the wrong file. Out of
+  /// the review queue and off the portal until a correct copy replaces it.
+  reuploadRequestedAt   DateTime? @map("reupload_requested_at")
+  reuploadRequestedById String?   @map("reupload_requested_by_id")
+  reuploadReason        String?   @map("reupload_reason")
   /// The dates the document itself states, as confirmed in review: the
   /// document's own date (a report's, a pass's, an inspection's), and an
   /// agreement's two — prepared on (page 1) and signed on (by the signatures).
-  documentDate DateTime? @map("document_date")
-  preparedOn   DateTime? @map("prepared_on")
-  signedOn     DateTime? @map("signed_on")
+  documentDate          DateTime? @map("document_date")
+  preparedOn            DateTime? @map("prepared_on")
+  signedOn              DateTime? @map("signed_on")
   /// The name the file had on the uploader's computer; fileName is the
   /// conventional name (Society-Type-Date).
-  originalFileName String? @map("original_file_name")
+  originalFileName      String?   @map("original_file_name")
 
-  reviewedBy AdminUser?         @relation("StoredDocumentReviewedBy", fields: [reviewedById], references: [id])
-  aiReading  DocumentAiReading?
+  reviewedBy          AdminUser?         @relation("StoredDocumentReviewedBy", fields: [reviewedById], references: [id])
+  reuploadRequestedBy AdminUser?         @relation("StoredDocumentReuploadBy", fields: [reuploadRequestedById], references: [id])
+  aiReading           DocumentAiReading?
 
   /// A version number is used once per slot — the structural guarantee that
   /// two concurrent uploads cannot both become "version 3".

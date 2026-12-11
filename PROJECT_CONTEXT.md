@@ -10453,3 +10453,12 @@ the marker**. Reviewing a marked document clears the marker. Both acts are logge
 marking, and "Skip — next document" go to the document after this one in the list's own order (filed oldest first,
 still to review, not marked), wrapping round. Before, saving always went back to the oldest one that AI had read.
 Verified 8/8 in a browser on dev (fixtures removed).
+
+**2026-12-11 — invoices on the Documents pages (user-asked: "it should have a section for invoices as well on
+document page or at least a navigation button").** Released billing invoices were only on Bills & payments, so a
+society's Documents list never showed them. The portal's Documents page now has an **Invoices** card (month,
+invoice number, amount, due date, Paid / Pending / Overdue, Download, and a "Bills & payments →" button) — shown
+only to a member holding the billing grant, since due dates and payment status are that grant's to show. The back
+office's "Documents shared with the society" card ends with the same list (each number links to its billing
+month) and a "Billing tab →" link. Same rule as Bills & payments: released months only, voided invoices left out.
+Verified 8/8 in a browser on a dev fixture (removed), including 390px with no sideways scroll.

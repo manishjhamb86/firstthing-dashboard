@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { getPortalInvoiceUrl } from "./actions";
 
-export function DownloadInvoiceButton({ invoiceId, fullWidth = false }: { invoiceId: string; fullWidth?: boolean }) {
+export function DownloadInvoiceButton({ invoiceId, fullWidth = false, small = false }: { invoiceId: string; fullWidth?: boolean; small?: boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -22,7 +22,7 @@ export function DownloadInvoiceButton({ invoiceId, fullWidth = false }: { invoic
   // there fills the space the "Download" button is the whole point of.
   return (
     <div className={fullWidth ? "" : "shrink-0 text-right"}>
-      <button type="button" className={`btn-secondary ${fullWidth ? "w-full" : ""}`} disabled={pending} onClick={download}>
+      <button type="button" className={`btn-secondary ${fullWidth ? "w-full" : ""} ${small ? "btn-sm" : ""}`} disabled={pending} onClick={download}>
         {pending ? "Opening…" : "Download"}
       </button>
       {error && (

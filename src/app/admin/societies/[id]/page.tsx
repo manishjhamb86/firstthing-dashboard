@@ -194,6 +194,13 @@ export default async function SocietyDetailPage({ params }: { params: Promise<{ 
       : null;
 
   const sharedDocs = await societyDocuments(society.id);
+  // Released invoices, shown beside the shared documents (2026-12-11,
+  // user-asked) — the same set the society sees on its Bills & payments page.
+  const sharedInvoices = await db.billingInvoice.findMany({
+    where: { calculation: { societyId: society.id, releasedAt: { not: null } }, voidedAt: null },
+    select: { id: true, number: true, amount: true, status: true, dueDate: true, calculation: { select: { id: true, period: true } } },
+    orderBy: [{ calculation: { period: "desc" } }, { issueDate: "desc" }],
+  });
   const docCount = sharedDocs.rows.length + (sharedDocs.agreement ? 1 : 0);
   // The society's dues (2026-12-04): late, on hold, or due for termination.
   const dues = await loadSocietyDues(society.id);
@@ -712,6 +719,52 @@ export default async function SocietyDetailPage({ params }: { params: Promise<{ 
             canWithdraw={!!viewer?.permissions.includes("manage_pipeline")}
           />
         )}
+        <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--border)" }}>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-bold">Invoices</p>
+            <Link href={`/admin/societies/${society.id}/billing`} className="text-xs underline">
+              Billing tab →
+            </Link>
+          </div>
+          {sharedInvoices.length === 0 ? (
+            <p className="text-xs text-[var(--text-subtle)]">No invoice released to the society yet.</p>
+          ) : (
+            <div className="overflow-x-auto relative">
+              <table className="tbl w-full">
+                <thead>
+                  <tr>
+                    <th>Month</th>
+                    <th>Invoice</th>
+                    <th className="text-right">Amount</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sharedInvoices.map((inv) => {
+                    const paid = inv.status === "paid";
+                    const overdue = !paid && ["overdue", "warning", "suspended"].includes(inv.status);
+                    return (
+                      <tr key={inv.id}>
+                        <td>{monthLabel(inv.calculation.period)}</td>
+                        <td>
+                          <Link href={`/admin/billing/${inv.calculation.id}`} className="num underline">
+                            {inv.number}
+                          </Link>
+                        </td>
+                        <td className="num text-right">₹{inv.amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td>{formatDate(inv.dueDate)}</td>
+                        <td>
+                          <StatusChip tone={paid ? "ok" : overdue ? "bad" : "warn"}>{paid ? "Paid" : overdue ? "Overdue" : "Unpaid"}</StatusChip>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </Card>
     </>
   );

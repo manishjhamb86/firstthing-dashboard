@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { formatDate } from "@/lib/format-date";
+import { formatDate, monthLabel } from "@/lib/format-date";
+import { DownloadInvoiceButton } from "../billing/download-button";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { STALE_SESSION_EXIT } from "@/lib/admin-permissions";
@@ -115,6 +116,20 @@ export default async function PortalDocumentsPage({
     select: { id: true, sequence: true, lightReplacementDate: true, circuit: { select: { location: true, lightType: true, name: true } } },
   });
 
+  // The society's released invoices (2026-12-11, user-asked: "it should have
+  // a section for invoices as well on document page"). Billing invoices live
+  // on Bills & payments; listed here too so a society's paper is in one
+  // place. Only for a member who may see billing — due dates and payment
+  // status are the billing grant's to show, not the documents grant's.
+  const canSeeBilling = hasGrant(viewer, "billing");
+  const invoices = canSeeBilling
+    ? await db.billingInvoice.findMany({
+        where: { calculation: { societyId, releasedAt: { not: null } }, voidedAt: null },
+        select: { id: true, number: true, amount: true, status: true, dueDate: true, calculation: { select: { period: true } } },
+        orderBy: [{ calculation: { period: "desc" } }, { issueDate: "desc" }],
+      })
+    : [];
+
   return (
     <>
       <PageHeader
@@ -157,6 +172,45 @@ export default async function PortalDocumentsPage({
               </li>
             ))}
           </ul>
+        </Card>
+      )}
+
+      {canSeeBilling && (
+        <Card className="mb-6 p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold">Invoices</p>
+            <Link href="/portal/billing" className="btn-secondary btn-sm">
+              Bills &amp; payments →
+            </Link>
+          </div>
+          {invoices.length === 0 ? (
+            <p className="text-[13px]" style={{ color: "var(--text-subtle)" }}>
+              Your invoices appear here once a month is billed and released.
+            </p>
+          ) : (
+            <ul className="flex flex-col divide-y" style={{ borderColor: "var(--border)" }}>
+              {invoices.map((inv) => {
+                const paid = inv.status === "paid";
+                const overdue = !paid && (inv.status === "overdue" || inv.status === "warning" || inv.status === "suspended");
+                return (
+                  <li key={inv.id} className="flex items-center gap-3 py-2.5">
+                    <DocIcon tone={paid ? "ok" : overdue ? "bad" : "warn"} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="text-[13.5px] font-semibold">{monthLabel(inv.calculation.period)}</p>
+                        <StatusChip tone={paid ? "ok" : overdue ? "bad" : "warn"}>{paid ? "Paid" : overdue ? "Overdue" : "Pending"}</StatusChip>
+                      </div>
+                      <p className="text-[12px]" style={{ color: "var(--text-subtle)" }}>
+                        <span className="num">{inv.number}</span> · ₹
+                        {inv.amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · due {formatDate(inv.dueDate)}
+                      </p>
+                    </div>
+                    <DownloadInvoiceButton invoiceId={inv.id} small />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
       )}
 

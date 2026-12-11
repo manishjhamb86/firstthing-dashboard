@@ -131,111 +131,9 @@ export default async function PortalDocumentsPage({
       <PageHeader
         title="Documents"
         subtitle="Everything on record for your society, ready to download."
-        action={
-          canSeeBilling ? (
-            <Link href="/portal/billing" className="btn-secondary btn-sm">
-              Invoices{invoiceCount > 0 ? ` (${invoiceCount})` : ""} →
-            </Link>
-          ) : undefined
-        }
       />
 
-      {latestShared.length > 0 && (
-        <Card className="mb-6 p-5">
-          <div className="mb-3 flex items-center gap-1.5">
-            <p className="text-sm font-bold">Demo reports</p>
-            <InfoNote label="What these reports are">
-              The demo savings report, and for each demo the readings before and after the lights were
-              replaced. They are built from the accepted readings each time you open them.
-            </InfoNote>
-          </div>
-          <ul className="flex flex-col gap-2">
-            {latestShared.map((r) => (
-              <li key={r.id} className="flex flex-wrap gap-2">
-                <Link href={`/portal/reports/demo/${r.id}`} className="btn-secondary btn-sm">
-                  Demo savings report
-                </Link>
-                {demos
-                  .filter((d) => r.demoIds.includes(d.id))
-                  .map((d, _j, ds) => {
-                    const which = ds.length > 1 ? ` — ${circuitName(d.circuit)}, demo ${d.sequence}` : "";
-                    return (
-                      <span key={d.id} className="contents">
-                        <Link href={`/portal/reports/pre-install/${d.id}`} className="btn-secondary btn-sm">
-                          Pre-installation report{which}
-                        </Link>
-                        {d.lightReplacementDate && (
-                          <Link href={`/portal/reports/post-install/${d.id}`} className="btn-secondary btn-sm">
-                            Post-installation savings report{which}
-                          </Link>
-                        )}
-                      </span>
-                    );
-                  })}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {latestInspection && (
-        <Card className="mb-6 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold">Latest inspection</p>
-              <p className="text-xs" style={{ color: "var(--text-subtle)" }}>
-                {latestInspection.area || "Whole society"} · {monthName(latestInspection.period)} ·{" "}
-                inspected {formatDate(latestInspection.inspectedAt)} by {latestInspection.inspectorName}
-              </p>
-            </div>
-            {(() => {
-              const summary = inspectionSummary({
-                // The query already filters to finalised (non-null) visits.
-                totalLightsChecked: latestInspection.totalLightsChecked ?? 0,
-                findingsCount: latestInspection.findings.length,
-              });
-              return summary.faultyLightsCount === 0 ? (
-                <StatusChip tone="ok">
-                  All {summary.totalLightsChecked} checked, none faulty
-                </StatusChip>
-              ) : (
-                <StatusChip tone="warn">
-                  {summary.faultyLightsCount} of {summary.totalLightsChecked} faulty
-                </StatusChip>
-              );
-            })()}
-          </div>
-          <InspectionFindingsSummary
-            findings={latestInspection.findings.map((f) => ({
-              id: f.id,
-              srNo: f.srNo,
-              location: f.location,
-              sensorStatus: f.sensorStatus,
-              actionReplace: f.actionReplace,
-              remarks: f.remarks,
-            }))}
-          />
-          <p className="mt-3 text-[12.5px]">
-            <Link href={`/portal/inspection/${latestInspection.id}`} className="font-semibold underline" style={{ color: "var(--accent)" }}>
-              Download report
-            </Link>
-          </p>
-          {latestInspection.evidencePhotoKey && (
-            <p className="mt-4 text-[12.5px]">
-              <a
-                href={publicS3Url(latestInspection.evidencePhotoKey)}
-                target="_blank"
-                rel="noreferrer"
-                className="font-semibold underline"
-                style={{ color: "var(--accent)" }}
-              >
-                View the signed checklist
-              </a>
-            </p>
-          )}
-        </Card>
-      )}
-
+      {/* The document list comes first; nothing sits above it (2026-12-11, user's rule). */}
       {!agreement && rows.length === 0 ? (
         <EmptyState title="No documents filed yet">
           Savings reports, your agreement and inspection reports appear here as FirsThing files
@@ -337,6 +235,110 @@ export default async function PortalDocumentsPage({
             </Card>
           ))}
         </>
+      )}
+
+      {latestShared.length > 0 && (
+        <Card className="mb-6 p-5">
+          <div className="mb-3 flex items-center gap-1.5">
+            <p className="text-sm font-bold">Demo reports</p>
+            <InfoNote label="What these reports are">
+              The demo savings report, and for each demo the readings before and after the lights were
+              replaced. They are built from the accepted readings each time you open them.
+            </InfoNote>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {latestShared.map((r) => (
+              <li key={r.id} className="flex flex-wrap gap-2">
+                <Link href={`/portal/reports/demo/${r.id}`} className="btn-secondary btn-sm">
+                  Demo savings report
+                </Link>
+                {demos
+                  .filter((d) => r.demoIds.includes(d.id))
+                  .map((d, _j, ds) => {
+                    const which = ds.length > 1 ? ` — ${circuitName(d.circuit)}, demo ${d.sequence}` : "";
+                    return (
+                      <span key={d.id} className="contents">
+                        <Link href={`/portal/reports/pre-install/${d.id}`} className="btn-secondary btn-sm">
+                          Pre-installation report{which}
+                        </Link>
+                        {d.lightReplacementDate && (
+                          <Link href={`/portal/reports/post-install/${d.id}`} className="btn-secondary btn-sm">
+                            Post-installation savings report{which}
+                          </Link>
+                        )}
+                      </span>
+                    );
+                  })}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {latestInspection && (
+        <Card className="mb-6 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold">Latest inspection</p>
+              <p className="text-xs" style={{ color: "var(--text-subtle)" }}>
+                {latestInspection.area || "Whole society"} · {monthName(latestInspection.period)} ·{" "}
+                inspected {formatDate(latestInspection.inspectedAt)} by {latestInspection.inspectorName}
+              </p>
+            </div>
+            {(() => {
+              const summary = inspectionSummary({
+                // The query already filters to finalised (non-null) visits.
+                totalLightsChecked: latestInspection.totalLightsChecked ?? 0,
+                findingsCount: latestInspection.findings.length,
+              });
+              return summary.faultyLightsCount === 0 ? (
+                <StatusChip tone="ok">
+                  All {summary.totalLightsChecked} checked, none faulty
+                </StatusChip>
+              ) : (
+                <StatusChip tone="warn">
+                  {summary.faultyLightsCount} of {summary.totalLightsChecked} faulty
+                </StatusChip>
+              );
+            })()}
+          </div>
+          <InspectionFindingsSummary
+            findings={latestInspection.findings.map((f) => ({
+              id: f.id,
+              srNo: f.srNo,
+              location: f.location,
+              sensorStatus: f.sensorStatus,
+              actionReplace: f.actionReplace,
+              remarks: f.remarks,
+            }))}
+          />
+          <p className="mt-3 text-[12.5px]">
+            <Link href={`/portal/inspection/${latestInspection.id}`} className="font-semibold underline" style={{ color: "var(--accent)" }}>
+              Download report
+            </Link>
+          </p>
+          {latestInspection.evidencePhotoKey && (
+            <p className="mt-4 text-[12.5px]">
+              <a
+                href={publicS3Url(latestInspection.evidencePhotoKey)}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold underline"
+                style={{ color: "var(--accent)" }}
+              >
+                View the signed checklist
+              </a>
+            </p>
+          )}
+        </Card>
+      )}
+
+      {canSeeBilling && (
+        <div className="mt-1 mb-5">
+          <Link href="/portal/billing" className="btn-secondary btn-sm">
+            {`Invoices${invoiceCount > 0 ? ` (${invoiceCount})` : ""} — Bills & payments →`}
+          </Link>
+        </div>
       )}
     </>
   );

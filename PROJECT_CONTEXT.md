@@ -10456,8 +10456,9 @@ Verified 8/8 in a browser on dev (fixtures removed).
 
 **2026-12-11 — invoices on the Documents pages (user-asked: "it should have a section for invoices as well on
 document page or at least a navigation button").** Released billing invoices were only on Bills & payments, so a
-society's Documents list never showed them. The portal's Documents page has an **Invoices (N) →** button in its
-header, opening Bills & payments — shown only to a member holding the billing grant, since due dates and payment
+society's Documents list never showed them. The portal's Documents page puts the document list first, directly under
+the title, with nothing above it (the user's rule); the shared demo reports, the latest inspection and an
+**Invoices (N) — Bills & payments →** button follow below it — shown only to a member holding the billing grant, since due dates and payment
 status are that grant's to show. (A full invoice card was tried first and withdrawn the same day, user-caught: it
 sat above the documents and pushed them down — the Documents tab's purpose comes first.) The back
 office's "Documents shared with the society" card ends with the same list (each number links to its billing

@@ -10464,3 +10464,14 @@ sat above the documents and pushed them down — the Documents tab's purpose com
 office's "Documents shared with the society" card ends with the same list (each number links to its billing
 month) and a "Billing tab →" link. Same rule as Bills & payments: released months only, voided invoices left out.
 Verified 8/8 in a browser on a dev fixture (removed), including 390px with no sideways scroll.
+
+**2026-12-22 — the spare-lights list covers every signed or billed society, and every record is updated from it
+(user-asked).** `/admin/spare-lights` now lists every society whose agreement is signed (pipeline not closed lost),
+whose contract is running, or that has a released month — whether or not spares are on record — plus any society
+holding spares or an open exchange. Each row has an Update column with the society tab's own acts (Set what's
+there, Record a swap, Correct), each dialog naming the society. **The agreed figure can be corrected**
+(`correctAgreedSpares`, operations; reason required): each running contract's term version in force and its
+accepted offer take the new spare count, old values to the change log; spares never touch a bill. Rows of a
+multi-part society list each deal's figure (`agreedSpareParts`). Columns read "Agreed spares". ATS One Hamlet's
+1,200 (its light count typed into the spare field) is corrected from here. Verified 8/8 on dev (row count matches
+SQL, blank reason refused with nothing written, 40 saved and logged, row dialogs open); dev restored.

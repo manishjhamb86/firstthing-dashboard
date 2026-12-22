@@ -23,6 +23,7 @@ import {
   takeSpareExchange,
 } from "@/lib/spare-lights-core";
 import { fileStoredDocumentForSociety } from "@/app/admin/documents/actions";
+import { logChange } from "@/lib/change-log";
 
 type Result = { error?: string };
 type Actor = NonNullable<Awaited<ReturnType<typeof resolveAdmin>>>;
@@ -177,4 +178,52 @@ export async function closeExchange(input: {
   });
   if (!res.error) refresh(await societyOf(input.exchangeId), input.exchangeId);
   return res;
+}
+
+/**
+ * Correct the spares a society's contracts agree (2026-12-22, user-asked: ATS
+ * One Hamlet's 1,200 was the light count typed into the spare field). Each
+ * running contract's term version in force today takes its new figure, and
+ * the accepted offer it came from follows, so the agreement page, the offer
+ * and this list say the same. Spares never touch the bill; operations' act,
+ * a reason required, old values to the change log.
+ */
+export async function correctAgreedSpares(input: { societyId: string; parts: { contractId: string; count: number }[]; reason: string }): Promise<Result> {
+  const r = await actor("ops", "agreed");
+  if ("error" in r) return r;
+  const reason = input.reason.trim();
+  if (!reason) return { error: "Say why the agreed spares are being corrected." };
+  if (input.parts.length === 0) return { error: "Nothing to correct." };
+  for (const p of input.parts) {
+    if (!Number.isInteger(p.count) || p.count < 0 || p.count > 100_000) return { error: "Agreed spares must be zero or a whole number." };
+  }
+  const contracts = await db.contract.findMany({
+    where: { id: { in: input.parts.map((p) => p.contractId) }, societyId: input.societyId, status: { in: ["active", "amended"] }, terminatedAt: null },
+    select: {
+      id: true,
+      pipelineId: true,
+      versions: { where: { effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { id: true, spareStockCount: true } },
+    },
+  });
+  if (contracts.length !== input.parts.length) return { error: "One of these contracts is no longer running at this society. Reload the page." };
+  let changed = 0;
+  await db.$transaction(async (tx) => {
+    for (const c of contracts) {
+      const v = c.versions[0];
+      const next = input.parts.find((p) => p.contractId === c.id)!.count;
+      if (!v || v.spareStockCount === next) continue;
+      changed++;
+      await tx.contractTermVersion.update({ where: { id: v.id }, data: { spareStockCount: next } });
+      await logChange(tx, { entity: "contract_term_version", entityId: v.id, kind: "edit", field: "spareStockCount", oldValue: v.spareStockCount, newValue: next, reason, actorId: r.actor.id });
+      const offer = await tx.offer.findFirst({ where: { pipelineId: c.pipelineId, status: "accepted" }, orderBy: { version: "desc" }, select: { id: true, spareStockCount: true } });
+      if (offer && offer.spareStockCount !== next) {
+        await tx.offer.update({ where: { id: offer.id }, data: { spareStockCount: next } });
+        await logChange(tx, { entity: "offer", entityId: offer.id, kind: "edit", field: "spareStockCount", oldValue: offer.spareStockCount, newValue: next, reason, actorId: r.actor.id });
+      }
+    }
+  });
+  if (changed === 0) return { error: "These are already the agreed figures." };
+  logger.info("spares.agreed_corrected", { actorId: r.actor.id, societyId: input.societyId, parts: input.parts, reason });
+  refresh(input.societyId);
+  return {};
 }

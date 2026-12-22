@@ -1,6 +1,7 @@
 import type { Prisma, SpareEventKind, SpareExchangeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { spareBalance, spareLevel, type SpareLevel } from "@/lib/spare-lights";
+import { dealLabel } from "@/lib/deal-scope";
 
 // Reads for spare lights at societies (2026-12-08). One place answers "what
 // does this society hold, what was agreed, and what is open", so the portal,
@@ -13,6 +14,28 @@ type Client = Prisma.TransactionClient | typeof db;
  * each activated, not-terminated contract's term version in force today.
  * Null when no contract states any.
  */
+export type AgreedSparePart = { contractId: string; label: string; count: number };
+
+/**
+ * The same contracts agreedSpares sums, one row each (2026-12-22): which deal
+ * agrees how many spares, so the figure can be corrected where it is shown.
+ */
+export async function agreedSpareParts(societyId: string, client: Client = db): Promise<AgreedSparePart[]> {
+  const contracts = await client.contract.findMany({
+    where: { societyId, status: { in: ["active", "amended"] }, terminatedAt: null },
+    orderBy: { termStart: "asc" },
+    select: {
+      id: true,
+      serviceLine: true,
+      pipeline: { select: { dealScope: true } },
+      versions: { where: { effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { spareStockCount: true } },
+    },
+  });
+  return contracts
+    .filter((c) => c.versions[0])
+    .map((c) => ({ contractId: c.id, label: dealLabel(c.serviceLine, c.pipeline.dealScope), count: c.versions[0].spareStockCount }));
+}
+
 export async function agreedSpares(societyId: string, client: Client = db): Promise<number | null> {
   const contracts = await client.contract.findMany({
     where: { societyId, status: { in: ["active", "amended"] }, terminatedAt: null },
@@ -165,6 +188,7 @@ export type SpareListRow = {
   societyName: string;
   location: string | null;
   agreed: number | null;
+  agreedParts: AgreedSparePart[];
   working: number;
   faulty: number;
   hasEvents: boolean;
@@ -173,32 +197,49 @@ export type SpareListRow = {
   live: { id: string; number: string; status: SpareExchangeStatus; takenBy: string | null; visitOn: Date | null; plannedGive: number; plannedCollect: number } | null;
 };
 
-/** Every society that holds spares or is agreed to: the all-societies list. */
+/**
+ * The all-societies list (2026-12-22, user's rule): every society whose
+ * agreement is signed or that is billed, whether or not any spare lights are
+ * on record yet — plus any society that holds spares or has an open exchange.
+ */
 export async function loadAllSpares(): Promise<SpareListRow[]> {
-  const [events, live, contracts] = await Promise.all([
+  const [events, live, contracts, signed, billed] = await Promise.all([
     db.spareLightEvent.groupBy({ by: ["societyId"], _sum: { workingDelta: true, faultyDelta: true }, _max: { occurredAt: true } }),
     db.spareExchange.findMany({ where: { status: { in: ["open", "taken"] } } }),
     db.contract.findMany({ where: { status: { in: ["active", "amended"] }, terminatedAt: null }, select: { societyId: true } }),
+    db.agreement.findMany({ where: { signedAt: { not: null }, pipeline: { stage: { not: "closed_lost" } } }, select: { pipeline: { select: { societyId: true } } } }),
+    db.monthlyCalculation.findMany({ where: { releasedAt: { not: null } }, distinct: ["societyId"], select: { societyId: true } }),
   ]);
-  const ids = [...new Set([...events.map((e) => e.societyId), ...live.map((e) => e.societyId), ...contracts.map((c) => c.societyId)])];
+  const ids = [
+    ...new Set([
+      ...events.map((e) => e.societyId),
+      ...live.map((e) => e.societyId),
+      ...contracts.map((c) => c.societyId),
+      ...signed.map((a) => a.pipeline.societyId),
+      ...billed.map((m) => m.societyId),
+    ]),
+  ];
   const [societies, agreedList] = await Promise.all([
     db.society.findMany({ where: { id: { in: ids }, status: { not: "terminated" } }, select: { id: true, name: true, location: true } }),
-    Promise.all(ids.map(async (id) => [id, await agreedSpares(id)] as const)),
+    Promise.all(ids.map(async (id) => [id, await agreedSpareParts(id)] as const)),
   ]);
-  const agreedOf = new Map(agreedList);
+  const partsOf = new Map(agreedList);
   const nameOf = await names([...new Set(live.map((e) => e.takenById).filter((x): x is string => !!x))], []);
   return societies
     .map((s): SpareListRow => {
       const e = events.find((x) => x.societyId === s.id);
       const working = e?._sum.workingDelta ?? 0;
       const faulty = e?._sum.faultyDelta ?? 0;
-      const agreed = agreedOf.get(s.id) ?? null;
+      const agreedParts = partsOf.get(s.id) ?? [];
+      const sum = agreedParts.reduce((t, x) => t + x.count, 0);
+      const agreed = sum > 0 ? sum : null;
       const l = live.find((x) => x.societyId === s.id);
       return {
         societyId: s.id,
         societyName: s.name,
         location: s.location,
         agreed,
+        agreedParts,
         working,
         faulty,
         hasEvents: !!e,
@@ -208,6 +249,5 @@ export async function loadAllSpares(): Promise<SpareListRow[]> {
           ? { id: l.id, number: l.number, status: l.status, takenBy: l.takenById ? (nameOf.get(l.takenById) ?? null) : null, visitOn: l.visitOn, plannedGive: l.plannedGive, plannedCollect: l.plannedCollect }
           : null,
       };
-    })
-    .filter((r) => r.hasEvents || r.agreed != null || r.live);
+    });
 }

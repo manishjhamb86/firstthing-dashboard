@@ -4,11 +4,18 @@ import { EmptyState, PageHeader, Stat, StatRow } from "@/components/ui";
 import { SpareBar, SpareLegend, SpareLevelChip } from "@/components/spare-lights-ui";
 import { loadAllSpares, type SpareListRow } from "@/lib/spare-lights-loader";
 import { formatDate } from "@/lib/format-date";
+import { db } from "@/lib/db";
+import { isOperations } from "@/lib/admin-teams";
+import { SpareForms } from "@/app/admin/societies/[id]/spares/spare-forms";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Spare lights at societies" };
 
 type View = "all" | "visit" | "low" | "none";
+
+function todayIst(): string {
+  return new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+}
 
 const ORDER = { urgent: 0, soon: 1, routine: 2 } as const;
 
@@ -18,10 +25,18 @@ const ORDER = { urgent: 0, soon: 1, routine: 2 } as const;
  * that needs someone is tinted in the colour of its next step.
  */
 export default async function SpareLightsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  await requireAdminPage();
+  const viewer = await requireAdminPage();
   const { view: raw } = await searchParams;
   const view: View = raw === "visit" || raw === "low" || raw === "none" ? raw : "all";
-  const rows = await loadAllSpares();
+  const [rows, me] = await Promise.all([
+    loadAllSpares(),
+    db.adminUser.findUnique({ where: { id: viewer.user.id }, select: { team: true, permissions: true } }),
+  ]);
+  const can = {
+    ops: !!me && (isOperations(me.team) || (me.permissions.includes("manage_pipeline") && me.permissions.includes("manage_survey"))),
+    mayDo: !!me && (isOperations(me.team) || me.permissions.includes("manage_survey")),
+    today: todayIst(),
+  };
   const counts = {
     all: rows.length,
     visit: rows.filter((r) => r.live).length,
@@ -46,7 +61,7 @@ export default async function SpareLightsPage({ searchParams }: { searchParams: 
         <Stat label="Working spares out there" value={working.toLocaleString("en-IN")} detail={agreed ? `of ${agreed.toLocaleString("en-IN")} agreed` : "No agreed figure on record"} />
         <Stat label="Faulty, to collect" value={faulty.toLocaleString("en-IN")} tone={faulty > 0 ? "warn" : "accent"} />
         <Stat label="Exchange visits open" value={counts.visit} detail={untaken ? `${untaken} not taken yet` : "All taken"} />
-        <Stat label="No spares on record" value={counts.none} detail="Set what's there from the society's Spare lights tab" />
+        <Stat label="No spares on record" value={counts.none} detail="Set what's there from its row below" />
       </StatRow>
 
       <nav aria-label="Filter" className="my-5 flex flex-wrap gap-2">
@@ -66,7 +81,7 @@ export default async function SpareLightsPage({ searchParams }: { searchParams: 
 
       {shown.length === 0 ? (
         <EmptyState title={view === "all" ? "No societies with spare lights yet" : "Nothing here"}>
-          {view === "all" ? "A society appears once it has a running contract or spare lights on record." : "No society matches this filter."}
+          {view === "all" ? "A society appears once its agreement is signed or it is billed." : "No society matches this filter."}
         </EmptyState>
       ) : (
         <div className="card overflow-x-auto p-0">
@@ -74,16 +89,17 @@ export default async function SpareLightsPage({ searchParams }: { searchParams: 
             <thead>
               <tr>
                 <th>Society</th>
-                <th className="text-right">Agreed</th>
+                <th className="text-right">Agreed spares</th>
                 <th className="text-right">Working</th>
                 <th className="text-right">Faulty to collect</th>
                 <th style={{ width: 150 }}>Level</th>
                 <th>Exchange visit</th>
+                <th>Update</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((r) => (
-                <Row key={r.societyId} r={r} />
+                <Row key={r.societyId} r={r} can={can} />
               ))}
             </tbody>
           </table>
@@ -97,7 +113,7 @@ export default async function SpareLightsPage({ searchParams }: { searchParams: 
   );
 }
 
-function Row({ r }: { r: SpareListRow }) {
+function Row({ r, can }: { r: SpareListRow; can: { ops: boolean; mayDo: boolean; today: string } }) {
   const tint = r.live?.status === "open" ? "var(--warn-bg)" : undefined;
   return (
     <tr style={tint ? { background: tint } : undefined}>
@@ -122,11 +138,24 @@ function Row({ r }: { r: SpareListRow }) {
               </Link>
             )}
           </div>
-        ) : !r.hasEvents ? (
-          <Link href={`/admin/societies/${r.societyId}/spares`} className="btn-neutral btn-sm">Set what&apos;s there</Link>
         ) : (
-          <span className="text-[12.5px] text-[var(--text-subtle)]">None needed</span>
+          <span className="text-[12.5px] text-[var(--text-subtle)]">{r.hasEvents ? "None needed" : "—"}</span>
         )}
+      </td>
+      <td>
+        <SpareForms
+          societyId={r.societyId}
+          societyName={r.societyName}
+          hasEvents={r.hasEvents}
+          working={r.working}
+          faulty={r.faulty}
+          agreed={r.agreed}
+          agreedParts={r.agreedParts}
+          today={can.today}
+          ops={can.ops}
+          mayDo={can.mayDo}
+          compact
+        />
       </td>
     </tr>
   );

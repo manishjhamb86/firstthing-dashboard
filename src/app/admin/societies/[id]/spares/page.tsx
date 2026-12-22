@@ -5,7 +5,7 @@ import { requireAdminPage } from "@/lib/admin-permissions";
 import { isOperations } from "@/lib/admin-teams";
 import { PageHeader, StatusChip } from "@/components/ui";
 import { SpareBar, SpareHistoryList, SpareLegend, SpareLevelChip } from "@/components/spare-lights-ui";
-import { loadSocietySpares } from "@/lib/spare-lights-loader";
+import { agreedSpareParts, loadSocietySpares } from "@/lib/spare-lights-loader";
 import { formatDate } from "@/lib/format-date";
 import { publicS3Url } from "@/lib/s3";
 import { SocietyTabs } from "../society-tabs";
@@ -24,8 +24,9 @@ export default async function SocietySparesPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const society = await db.society.findUnique({ where: { id }, select: { id: true, name: true, location: true } });
   if (!society) notFound();
-  const [sp, me] = await Promise.all([
+  const [sp, parts, me] = await Promise.all([
     loadSocietySpares(id),
+    agreedSpareParts(id),
     db.adminUser.findUnique({ where: { id: actor.user.id }, select: { team: true, permissions: true } }),
   ]);
   const ops = !!me && (isOperations(me.team) || (me.permissions.includes("manage_pipeline") && me.permissions.includes("manage_survey")));
@@ -44,7 +45,7 @@ export default async function SocietySparesPage({ params }: { params: Promise<{ 
             {sp.hasEvents && <SpareLevelChip level={sp.level} />}
           </div>
           <dl className="grid grid-cols-3 gap-3">
-            <div><dt className="lbl">Agreed</dt><dd className="num mt-1 text-[26px] font-semibold">{sp.agreed ?? "—"}</dd></div>
+            <div><dt className="lbl">Agreed spares</dt><dd className="num mt-1 text-[26px] font-semibold">{sp.agreed ?? "—"}</dd></div>
             <div><dt className="lbl">Working</dt><dd className="num mt-1 text-[26px] font-semibold" style={{ color: "var(--accent)" }}>{sp.hasEvents ? sp.working : "—"}</dd></div>
             <div><dt className="lbl">Faulty</dt><dd className="num mt-1 text-[26px] font-semibold" style={{ color: "var(--warn-fg)" }}>{sp.hasEvents ? sp.faulty : "—"}</dd></div>
           </dl>
@@ -63,6 +64,7 @@ export default async function SocietySparesPage({ params }: { params: Promise<{ 
             working={sp.working}
             faulty={sp.faulty}
             agreed={sp.agreed}
+            agreedParts={parts}
             today={todayIst()}
             ops={ops}
             mayDo={mayDo}

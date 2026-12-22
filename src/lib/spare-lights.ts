@@ -144,3 +144,33 @@ export function refuseOpening(input: { count: number; hasEvents: boolean }): str
   if (!Number.isInteger(input.count) || input.count < 0) return "Enter how many working spares are at the society (0 or more).";
   return null;
 }
+
+export type SpareFlag = { kind: "agreed_like_light_count" | "over_agreed"; title: string; detail: string; action: string };
+
+/**
+ * Figures that are probably wrong (2026-12-22, user-caught on ATS One Hamlet,
+ * whose 1,200 agreed spares were its light count). Spares are a small stock
+ * kept for swaps, so an agreed figure at half the installed lights or more is
+ * almost certainly the light count; more working spares than agreed means the
+ * count or the agreed figure is wrong.
+ */
+export function spareFlags(input: { agreed: number | null; working: number; hasEvents: boolean; installedLights: number }): SpareFlag[] {
+  const out: SpareFlag[] = [];
+  const n = (x: number) => x.toLocaleString("en-IN");
+  if (input.agreed != null && input.agreed > 0 && input.installedLights > 0 && input.agreed >= input.installedLights * 0.5) {
+    out.push({
+      kind: "agreed_like_light_count",
+      title: `${n(input.agreed)} agreed spares`,
+      detail: `That is ${input.agreed >= input.installedLights ? "as many as" : "more than half of"} the ${n(input.installedLights)} lights installed — probably the light count typed into the spare field. Check the signed agreement.`,
+      action: "Review agreed",
+    });
+  } else if (input.hasEvents && input.agreed != null && input.agreed > 0 && input.working > input.agreed) {
+    out.push({
+      kind: "over_agreed",
+      title: `${n(input.working)} working, ${n(input.agreed)} agreed`,
+      detail: "More spares on record than the contract gives. Either the count or the agreed figure is wrong.",
+      action: "Check count",
+    });
+  }
+  return out;
+}

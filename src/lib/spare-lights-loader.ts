@@ -1,6 +1,7 @@
 import type { Prisma, SpareEventKind, SpareExchangeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { spareBalance, spareLevel, type SpareLevel } from "@/lib/spare-lights";
+import { spareBalance, spareFlags, spareLevel, type SpareFlag, type SpareLevel } from "@/lib/spare-lights";
+import { loadSocietyInstalledLights } from "@/lib/society-lights";
 import { dealLabel } from "@/lib/deal-scope";
 
 // Reads for spare lights at societies (2026-12-08). One place answers "what
@@ -194,6 +195,8 @@ export type SpareListRow = {
   hasEvents: boolean;
   level: SpareLevel;
   lastAt: Date | null;
+  installedLights: number;
+  flags: SpareFlag[];
   live: { id: string; number: string; status: SpareExchangeStatus; takenBy: string | null; visitOn: Date | null; plannedGive: number; plannedCollect: number } | null;
 };
 
@@ -223,6 +226,8 @@ export async function loadAllSpares(): Promise<SpareListRow[]> {
     db.society.findMany({ where: { id: { in: ids }, status: { not: "terminated" } }, select: { id: true, name: true, location: true } }),
     Promise.all(ids.map(async (id) => [id, await agreedSpareParts(id)] as const)),
   ]);
+  const installedList = await Promise.all(ids.map(async (id) => [id, (await loadSocietyInstalledLights(id).catch(() => ({ total: 0 }))).total] as const));
+  const installedOf = new Map(installedList);
   const partsOf = new Map(agreedList);
   const nameOf = await names([...new Set(live.map((e) => e.takenById).filter((x): x is string => !!x))], []);
   return societies
@@ -245,6 +250,8 @@ export async function loadAllSpares(): Promise<SpareListRow[]> {
         hasEvents: !!e,
         level: spareLevel(working, agreed),
         lastAt: e?._max.occurredAt ?? null,
+        installedLights: installedOf.get(s.id) ?? 0,
+        flags: spareFlags({ agreed, working, hasEvents: !!e, installedLights: installedOf.get(s.id) ?? 0 }),
         live: l
           ? { id: l.id, number: l.number, status: l.status, takenBy: l.takenById ? (nameOf.get(l.takenById) ?? null) : null, visitOn: l.visitOn, plannedGive: l.plannedGive, plannedCollect: l.plannedCollect }
           : null,

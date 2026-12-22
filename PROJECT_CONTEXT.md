@@ -10475,3 +10475,17 @@ accepted offer take the new spare count, old values to the change log; spares ne
 multi-part society list each deal's figure (`agreedSpareParts`). Columns read "Agreed spares". ATS One Hamlet's
 1,200 (its light count typed into the spare field) is corrected from here. Verified 8/8 on dev (row count matches
 SQL, blank reason refused with nothing written, 40 saved and logged, row dialogs open); dev restored.
+
+**Same day — the spare-lights list redesigned (from the "Spare lights at societies" canvas,
+https://claude.ai/artifact/C6hipMqtrqTFLJTtY69Eba).** The page opens with "N of M societies counted" (a bar) and the
+totals, then a **Needs a look** card per society whose figures are probably wrong — `spareFlags` (pure, tested): agreed
+spares at half the installed lights or more (ATS One Hamlet's 1,200 = its light count) or more working than agreed. The
+table (`spares-table.tsx`, client) is grouped by need — needs a look, visit open, running low, not counted, counted —
+with chips and a search that filter in place; one short place line per society instead of the whole address. Each row:
+a pencil beside the agreed figure, the working/faulty bar, a level chip, last counted, and ONE next step (Record count,
+Review agreed, Check count, Record a swap, Take the visit) with the rest in a ⋯ menu fixed to the viewport so the
+table's scroll box cannot clip it (`SpareForms` slot mode). **Count several at once** (`/admin/spare-lights/count`,
+operations): every uncounted society on one screen, one date for all, "Fill empty rows with the agreed figure", empty
+rows skipped, one save (`setOpeningBalances`, each row through `setSpareOpening`; failures named per row, the rest
+saved). The society's own Spare lights tab shows the same flag. Verified on dev: 9/9 (search, chips, menu, pencil, two
+counts saved as two opening events, coverage updated, no sideways scroll at 390px, no console errors); events removed.

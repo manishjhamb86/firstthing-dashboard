@@ -1,33 +1,26 @@
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-permissions";
-import { EmptyState, PageHeader, Stat, StatRow } from "@/components/ui";
-import { SpareBar, SpareLegend, SpareLevelChip } from "@/components/spare-lights-ui";
-import { loadAllSpares, type SpareListRow } from "@/lib/spare-lights-loader";
-import { formatDate } from "@/lib/format-date";
+import { EmptyState, PageHeader } from "@/components/ui";
+import { SpareLegend } from "@/components/spare-lights-ui";
+import { loadAllSpares } from "@/lib/spare-lights-loader";
 import { db } from "@/lib/db";
 import { isOperations } from "@/lib/admin-teams";
-import { SpareForms } from "@/app/admin/societies/[id]/spares/spare-forms";
+import { SparesTable } from "./spares-table";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Spare lights at societies" };
-
-type View = "all" | "visit" | "low" | "none";
 
 function todayIst(): string {
   return new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 }
 
-const ORDER = { urgent: 0, soon: 1, routine: 2 } as const;
-
 /**
- * Every society's spare lights (2026-12-08): what each holds, faulty lights
- * waiting to be collected, and the exchange visit that will swap them. A row
- * that needs someone is tinted in the colour of its next step.
+ * Every society with a signed agreement or a bill, and its spare lights
+ * (2026-12-08; redesigned 2026-12-22 from the "Spare lights at societies"
+ * canvas). What needs a look comes first; every row is updated in place.
  */
-export default async function SpareLightsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function SpareLightsPage() {
   const viewer = await requireAdminPage();
-  const { view: raw } = await searchParams;
-  const view: View = raw === "visit" || raw === "low" || raw === "none" ? raw : "all";
   const [rows, me] = await Promise.all([
     loadAllSpares(),
     db.adminUser.findUnique({ where: { id: viewer.user.id }, select: { team: true, permissions: true } }),
@@ -37,126 +30,82 @@ export default async function SpareLightsPage({ searchParams }: { searchParams: 
     mayDo: !!me && (isOperations(me.team) || me.permissions.includes("manage_survey")),
     today: todayIst(),
   };
-  const counts = {
-    all: rows.length,
-    visit: rows.filter((r) => r.live).length,
-    low: rows.filter((r) => r.hasEvents && r.level !== "routine").length,
-    none: rows.filter((r) => !r.hasEvents).length,
-  };
-  const shown = rows
-    .filter((r) => (view === "visit" ? r.live : view === "low" ? r.hasEvents && r.level !== "routine" : view === "none" ? !r.hasEvents : true))
-    .sort((a, b) => Number(!!b.live) - Number(!!a.live) || ORDER[a.level] - ORDER[b.level] || a.societyName.localeCompare(b.societyName));
-  const working = rows.reduce((s, r) => s + r.working, 0);
-  const faulty = rows.reduce((s, r) => s + r.faulty, 0);
-  const agreed = rows.reduce((s, r) => s + (r.agreed ?? 0), 0);
-  const untaken = rows.filter((r) => r.live?.status === "open").length;
+  const counted = rows.filter((r) => r.hasEvents);
+  const working = counted.reduce((s, r) => s + r.working, 0);
+  const faulty = counted.reduce((s, r) => s + r.faulty, 0);
+  const low = counted.filter((r) => r.level !== "routine" && !r.flags.some((f) => f.kind === "agreed_like_light_count")).length;
+  const visits = rows.filter((r) => r.live).length;
+  const flagged = rows.filter((r) => r.flags.length > 0);
+  const share = rows.length ? Math.round((counted.length / rows.length) * 100) : 0;
+  const n = (x: number) => x.toLocaleString("en-IN");
 
   return (
     <>
       <PageHeader
         title="Spare lights at societies"
-        subtitle="Working spares each society holds, faulty lights waiting to be collected, and the visits that swap them."
+        subtitle="Every society with a signed agreement or a bill. Count what each one holds, record swaps, and fix the agreed figure — all from here."
+        action={
+          can.ops && rows.length > counted.length ? (
+            <Link href="/admin/spare-lights/count" className="btn-outline">Count several at once</Link>
+          ) : undefined
+        }
       />
-      <StatRow>
-        <Stat label="Working spares out there" value={working.toLocaleString("en-IN")} detail={agreed ? `of ${agreed.toLocaleString("en-IN")} agreed` : "No agreed figure on record"} />
-        <Stat label="Faulty, to collect" value={faulty.toLocaleString("en-IN")} tone={faulty > 0 ? "warn" : "accent"} />
-        <Stat label="Exchange visits open" value={counts.visit} detail={untaken ? `${untaken} not taken yet` : "All taken"} />
-        <Stat label="No spares on record" value={counts.none} detail="Set what's there from its row below" />
-      </StatRow>
 
-      <nav aria-label="Filter" className="my-5 flex flex-wrap gap-2">
-        {(
-          [
-            ["all", "All"],
-            ["visit", "Needs a visit"],
-            ["low", "Running low"],
-            ["none", "No spares on record"],
-          ] as const
-        ).map(([id, label]) => (
-          <Link key={id} href={id === "all" ? "/admin/spare-lights" : `/admin/spare-lights?view=${id}`} className={`chip-filter${view === id ? " is-on" : ""}`} aria-current={view === id ? "page" : undefined}>
-            {label} · {counts[id]}
-          </Link>
-        ))}
-      </nav>
-
-      {shown.length === 0 ? (
-        <EmptyState title={view === "all" ? "No societies with spare lights yet" : "Nothing here"}>
-          {view === "all" ? "A society appears once its agreement is signed or it is billed." : "No society matches this filter."}
-        </EmptyState>
+      {rows.length === 0 ? (
+        <EmptyState title="No societies yet">A society appears once its agreement is signed or it is billed.</EmptyState>
       ) : (
-        <div className="card overflow-x-auto p-0">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Society</th>
-                <th className="text-right">Agreed spares</th>
-                <th className="text-right">Working</th>
-                <th className="text-right">Faulty to collect</th>
-                <th style={{ width: 150 }}>Level</th>
-                <th>Exchange visit</th>
-                <th>Update</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <Row key={r.societyId} r={r} can={can} />
+        <div className="flex flex-col gap-5">
+          <section aria-label="Where things stand" className="card grid gap-5 p-5 [grid-template-columns:repeat(auto-fit,minmax(190px,1fr))]">
+            <div className="flex min-w-0 flex-col gap-2 [grid-column:span_2] max-sm:[grid-column:auto]">
+              <span className="lbl">Counted so far</span>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="num text-[26px] font-semibold">{counted.length}</span>
+                <span className="text-[var(--text-muted)]">of {rows.length} societies have a spare count on record</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--neu-bg)]">
+                <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${share}%` }} />
+              </div>
+              <span className="text-[12.5px] text-[var(--text-subtle)]">
+                {rows.length > counted.length ? `${rows.length - counted.length} still to count${can.ops ? " — start with “Count several at once”." : "."}` : "Every society is counted."}
+              </span>
+            </div>
+            <Fig label="Working spares out there" value={n(working)} detail={`at the ${counted.length} counted ${counted.length === 1 ? "society" : "societies"}`} />
+            <Fig label="Faulty, to collect" value={n(faulty)} detail={visits ? `${visits} exchange visit${visits === 1 ? "" : "s"} open` : "No exchange visit open"} tone={faulty > 0 ? "warn" : undefined} />
+            <Fig label="Running low" value={n(low)} detail="half or less of agreed" tone={low > 0 ? "warn" : undefined} />
+          </section>
+
+          {flagged.length > 0 && (
+            <section aria-label="Needs a look" className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(340px,1fr))]">
+              {flagged.map((r) => (
+                <div key={r.societyId} className="flex items-start gap-3.5 rounded-[18px] border border-[var(--warn-line)] bg-[var(--warn-bg)] px-5 py-4">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Needs a look" className="mt-0.5 flex-none text-[var(--warn-fg)]"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <strong className="text-[15px]">{r.societyName} — {r.flags[0].title}</strong>
+                    <span className="text-[13.5px] text-[var(--text-muted)]">{r.flags[0].detail}</span>
+                  </div>
+                  <a href={`#row-${r.societyId}`} className="btn-tone-warn btn-sm flex-none whitespace-nowrap">Go to row</a>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </section>
+          )}
+
+          <SparesTable rows={rows} can={can} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SpareLegend />
+            <p className="text-[12.5px] text-[var(--text-subtle)]">Agreed spares come from the contract in force today. Spares never change the light count or a bill.</p>
+          </div>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <SpareLegend />
-        <p className="text-[12.5px] text-[var(--text-subtle)]">Agreed = the spare count in the society&apos;s contract in force today.</p>
-      </div>
     </>
   );
 }
 
-function Row({ r, can }: { r: SpareListRow; can: { ops: boolean; mayDo: boolean; today: string } }) {
-  const tint = r.live?.status === "open" ? "var(--warn-bg)" : undefined;
+function Fig({ label, value, detail, tone }: { label: string; value: string; detail: string; tone?: "warn" }) {
   return (
-    <tr style={tint ? { background: tint } : undefined}>
-      <td>
-        <Link href={`/admin/societies/${r.societyId}/spares`} className="font-semibold hover:underline">{r.societyName}</Link>
-        <div className="text-[12.5px] text-[var(--text-subtle)]">{[r.location, r.lastAt ? `last change ${formatDate(r.lastAt)}` : null].filter(Boolean).join(" · ")}</div>
-      </td>
-      <td className="num text-right">{r.agreed ?? "—"}</td>
-      <td className="num text-right">{r.hasEvents ? r.working : "—"}</td>
-      <td className="num text-right" style={r.faulty > 0 ? { color: "var(--warn-fg)", fontWeight: 600 } : undefined}>{r.hasEvents ? r.faulty : "—"}</td>
-      <td>{r.hasEvents ? <SpareBar working={r.working} faulty={r.faulty} height={10} /> : <span className="text-[12.5px] text-[var(--text-subtle)]">Not set</span>}</td>
-      <td>
-        {r.live ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <SpareLevelChip level={r.level} />
-            {r.live.status === "open" ? (
-              <Link href={`/admin/spare-lights/${r.live.id}`} className="btn-primary btn-sm">Take it</Link>
-            ) : (
-              <Link href={`/admin/spare-lights/${r.live.id}`} className="text-[13px] hover:underline">
-                {r.live.takenBy ?? "Taken"}
-                {r.live.visitOn ? ` · ${formatDate(r.live.visitOn)}` : ""}
-              </Link>
-            )}
-          </div>
-        ) : (
-          <span className="text-[12.5px] text-[var(--text-subtle)]">{r.hasEvents ? "None needed" : "—"}</span>
-        )}
-      </td>
-      <td>
-        <SpareForms
-          societyId={r.societyId}
-          societyName={r.societyName}
-          hasEvents={r.hasEvents}
-          working={r.working}
-          faulty={r.faulty}
-          agreed={r.agreed}
-          agreedParts={r.agreedParts}
-          today={can.today}
-          ops={can.ops}
-          mayDo={can.mayDo}
-          compact
-        />
-      </td>
-    </tr>
+    <div className="flex flex-col gap-1.5">
+      <span className="lbl">{label}</span>
+      <span className="num text-[20px] font-semibold" style={tone === "warn" ? { color: "var(--warn-fg)" } : undefined}>{value}</span>
+      <span className="text-[12.5px] text-[var(--text-subtle)]">{detail}</span>
+    </div>
   );
 }

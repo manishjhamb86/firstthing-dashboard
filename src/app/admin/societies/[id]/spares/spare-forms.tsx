@@ -7,6 +7,14 @@ import { correctAgreedSpares, correctCounts, recordSwapForSociety, setOpeningBal
 import type { AgreedSparePart } from "@/lib/spare-lights-loader";
 
 type Which = null | "opening" | "correct" | "swap" | "agreed";
+type Act = Exclude<Which, null>;
+
+const ACT_LABEL: Record<Act, string> = {
+  opening: "Record count",
+  swap: "Record a swap",
+  correct: "Correct the count",
+  agreed: "Edit agreed spares",
+};
 
 /** The society tab's three acts: set what's there, correct a count, record a swap the society reported another way. */
 export function SpareForms(p: {
@@ -24,6 +32,14 @@ export function SpareForms(p: {
   mayDo: boolean;
   /** On the all-societies list: shorter labels, no explanatory line. */
   compact?: boolean;
+  /**
+   * On the all-societies list (2026-12-22 redesign): "agreed" renders only a
+   * pencil beside the agreed figure; "actions" renders the row's one next step
+   * (`primary`) and a menu holding the rest.
+   */
+  slot?: "agreed" | "actions";
+  primary?: Act | null;
+  primaryTone?: "accent" | "warn";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<Which>(null);
@@ -63,10 +79,62 @@ export function SpareForms(p: {
     });
   }
 
+  const allowed: Act[] = [
+    ...(!p.hasEvents && p.ops ? (["opening"] as const) : []),
+    ...(p.hasEvents && p.mayDo ? (["swap"] as const) : []),
+    ...(p.hasEvents && p.ops ? (["correct"] as const) : []),
+    ...(p.ops && p.agreedParts.length > 0 ? (["agreed"] as const) : []),
+  ];
+  // Fixed to the viewport, so a table's scroll box cannot clip it.
+  const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
   const err = error && <p role="alert" className="text-[13.5px]" style={{ color: "var(--bad-fg)" }}>{error}</p>;
 
   return (
     <>
+      {p.slot === "agreed" ? (
+        allowed.includes("agreed") && (
+          <button type="button" aria-label={`Edit agreed spares${of}`} title="Edit agreed spares" className="inline-grid h-7 w-7 place-items-center rounded-lg border border-[var(--neu-line)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]" onClick={() => show("agreed")}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-[var(--text-muted)]"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+          </button>
+        )
+      ) : p.slot === "actions" ? (
+        <div className="relative inline-flex items-center justify-end gap-1.5">
+          {p.primary && allowed.includes(p.primary) && (
+            <button
+              type="button"
+              className={`${p.primaryTone === "warn" ? "btn-tone-warn" : p.primary === "swap" ? "btn-outline" : "btn-primary"} btn-sm whitespace-nowrap`}
+              onClick={() => show(p.primary!)}
+            >
+              {p.primary === "agreed" ? "Review agreed" : p.primary === "correct" ? "Check count" : ACT_LABEL[p.primary]}
+            </button>
+          )}
+          {allowed.filter((a) => a !== p.primary).length > 0 && (
+            <>
+              <button type="button" aria-label={`More for${of || " this society"}`} aria-expanded={!!menu} className="inline-grid h-8 w-8 place-items-center rounded-[10px] border border-[var(--neu-line)] bg-[var(--surface)] hover:bg-[var(--surface-hover)]" onClick={(e) => {
+                const b = e.currentTarget.getBoundingClientRect();
+                setMenu((m) => (m ? null : { top: Math.min(b.bottom + 4, window.innerHeight - 180), right: window.innerWidth - b.right }));
+              }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden className="text-[var(--text-muted)]"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+              </button>
+              {menu && (
+                <>
+                <div aria-hidden className="fixed inset-0 z-40" onClick={() => setMenu(null)} />
+                <div role="menu" className="fixed z-50 flex min-w-[190px] flex-col rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-1 text-left shadow-[var(--e2)]" style={{ top: menu.top, right: menu.right }}>
+                  {allowed
+                    .filter((a) => a !== p.primary)
+                    .map((a) => (
+                      <button key={a} type="button" role="menuitem" className="rounded-lg px-3 py-2 text-left text-[13.5px] hover:bg-[var(--surface-hover)]" onClick={() => { setMenu(null); show(a); }}>
+                        {ACT_LABEL[a]}
+                      </button>
+                    ))}
+                </div>
+                </>
+              )}
+            </>
+          )}
+          {allowed.length === 0 && <span className="text-[12.5px] text-[var(--text-subtle)]">Operations updates it</span>}
+        </div>
+      ) : (
       <div className={`flex gap-2 ${p.compact ? "flex-nowrap" : "flex-wrap"}`}>
         {!p.hasEvents && p.ops && (
           <button type="button" className={`${p.compact ? "btn-secondary" : "btn-primary"} btn-sm whitespace-nowrap`} onClick={() => show("opening")}>Set what&apos;s there</button>
@@ -84,6 +152,7 @@ export function SpareForms(p: {
           <button type="button" className="btn-neutral btn-sm whitespace-nowrap" onClick={() => show("agreed")}>{p.compact ? "Edit agreed" : "Correct the agreed spares"}</button>
         )}
       </div>
+      )}
 
       <Modal
         open={open === "agreed"}

@@ -6,6 +6,8 @@ import { isOperations } from "@/lib/admin-teams";
 import { PageHeader, StatusChip } from "@/components/ui";
 import { SpareBar, SpareHistoryList, SpareLegend, SpareLevelChip } from "@/components/spare-lights-ui";
 import { agreedSpareParts, loadSocietySpares } from "@/lib/spare-lights-loader";
+import { spareFlags } from "@/lib/spare-lights";
+import { loadSocietyInstalledLights } from "@/lib/society-lights";
 import { formatDate } from "@/lib/format-date";
 import { publicS3Url } from "@/lib/s3";
 import { SocietyTabs } from "../society-tabs";
@@ -24,13 +26,15 @@ export default async function SocietySparesPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const society = await db.society.findUnique({ where: { id }, select: { id: true, name: true, location: true } });
   if (!society) notFound();
-  const [sp, parts, me] = await Promise.all([
+  const [sp, parts, installed, me] = await Promise.all([
     loadSocietySpares(id),
     agreedSpareParts(id),
+    loadSocietyInstalledLights(id).catch(() => ({ total: 0 })),
     db.adminUser.findUnique({ where: { id: actor.user.id }, select: { team: true, permissions: true } }),
   ]);
   const ops = !!me && (isOperations(me.team) || (me.permissions.includes("manage_pipeline") && me.permissions.includes("manage_survey")));
   const mayDo = !!me && (isOperations(me.team) || me.permissions.includes("manage_survey"));
+  const flag = spareFlags({ agreed: sp.agreed, working: sp.working, hasEvents: sp.hasEvents, installedLights: installed.total })[0];
   const passes = sp.exchanges.filter((e) => e.status === "done");
 
   return (
@@ -49,6 +53,12 @@ export default async function SocietySparesPage({ params }: { params: Promise<{ 
             <div><dt className="lbl">Working</dt><dd className="num mt-1 text-[26px] font-semibold" style={{ color: "var(--accent)" }}>{sp.hasEvents ? sp.working : "—"}</dd></div>
             <div><dt className="lbl">Faulty</dt><dd className="num mt-1 text-[26px] font-semibold" style={{ color: "var(--warn-fg)" }}>{sp.hasEvents ? sp.faulty : "—"}</dd></div>
           </dl>
+          {flag && (
+            <div role="note" className="rounded-[14px] border border-[var(--warn-line)] bg-[var(--warn-bg)] px-3.5 py-3 text-[13.5px]">
+              <strong className="block" style={{ color: "var(--warn-fg)" }}>{flag.title}</strong>
+              <span className="text-[var(--text-muted)]">{flag.detail}</span>
+            </div>
+          )}
           {sp.hasEvents && (
             <>
               <SpareBar working={sp.working} faulty={sp.faulty} />

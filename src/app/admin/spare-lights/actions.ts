@@ -227,3 +227,33 @@ export async function correctAgreedSpares(input: { societyId: string; parts: { c
   refresh(input.societyId);
   return {};
 }
+
+/**
+ * Starting counts for several societies in one save (2026-12-22, the "Count
+ * several at once" screen). Each row goes through setSpareOpening, so every
+ * rule of the one-society act holds; rows that fail are named, the rest saved.
+ */
+export async function setOpeningBalances(input: { date: string; rows: { societyId: string; count: number; note: string }[] }): Promise<{ error?: string; saved?: number; failed?: { societyId: string; error: string }[] }> {
+  const r = await actor("ops", "opening_bulk");
+  if ("error" in r) return r;
+  const at = day(input.date);
+  if (!at || at > new Date()) return { error: "Choose the date the spares were counted (not in the future)." };
+  if (input.rows.length === 0) return { error: "Enter a count in at least one row." };
+  const failed: { societyId: string; error: string }[] = [];
+  let saved = 0;
+  for (const row of input.rows) {
+    if (!Number.isInteger(row.count) || row.count < 0) {
+      failed.push({ societyId: row.societyId, error: "Enter a whole number." });
+      continue;
+    }
+    const res = await setSpareOpening({ societyId: row.societyId, count: row.count, occurredAt: at, note: row.note, actorId: r.actor.id });
+    if (res.error) failed.push({ societyId: row.societyId, error: res.error });
+    else {
+      saved++;
+      revalidatePath(`/admin/societies/${row.societyId}/spares`);
+    }
+  }
+  logger.info("spares.opening_bulk", { actorId: r.actor.id, saved, failed: failed.length });
+  refresh();
+  return { saved, failed };
+}

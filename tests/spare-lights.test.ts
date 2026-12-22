@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   financialYear,
+  spareFlags,
   gatePassNumber,
   nextGatePassSeq,
   refuseCorrection,
@@ -96,5 +97,20 @@ describe("corrections and the opening balance", () => {
   it("the opening balance is set once", () => {
     expect(refuseOpening({ count: 50, hasEvents: false })).toBeNull();
     expect(refuseOpening({ count: 50, hasEvents: true })).toMatch(/correct the count/);
+  });
+});
+
+
+describe("spareFlags", () => {
+  it("flags an agreed figure that looks like the light count (ATS One Hamlet)", () => {
+    const f = spareFlags({ agreed: 1200, working: 50, hasEvents: true, installedLights: 1250 });
+    expect(f.map((x) => x.kind)).toEqual(["agreed_like_light_count"]);
+  });
+  it("flags more working than agreed (Arihant Arden)", () => {
+    expect(spareFlags({ agreed: 10, working: 11, hasEvents: true, installedLights: 750 }).map((x) => x.kind)).toEqual(["over_agreed"]);
+  });
+  it("leaves an ordinary society alone", () => {
+    expect(spareFlags({ agreed: 50, working: 50, hasEvents: true, installedLights: 2000 })).toEqual([]);
+    expect(spareFlags({ agreed: 20, working: 0, hasEvents: false, installedLights: 0 })).toEqual([]);
   });
 });

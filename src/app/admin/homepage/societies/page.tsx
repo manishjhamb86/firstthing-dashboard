@@ -4,6 +4,8 @@ import { rupeesShort } from "@/lib/homepage-content";
 import { HOMEPAGE_SOCIETY_LIMIT, loadHomepageSocieties } from "@/lib/homepage-content-loader";
 import { requireHomepageStaff } from "../access";
 import { SocietyStatControl } from "./society-stat-control";
+import { BuildingPhotoControl } from "./building-photo-control";
+import { publicS3Url } from "@/lib/s3";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Featured societies" };
@@ -43,6 +45,7 @@ export default async function HomepageSocietiesPage() {
                   <th className="text-right">Savings</th>
                   <th className="text-right">Saved to date</th>
                   <th className="text-right">Months</th>
+                  <th>Building photo</th>
                   <th>On the homepage</th>
                   <th>Setting</th>
                 </tr>
@@ -58,6 +61,14 @@ export default async function HomepageSocietiesPage() {
                     <td className="num text-right font-semibold">{r.savingsPct === null ? "—" : `${r.savingsPct.toFixed(2)}%`}</td>
                     <td className="num text-right">{rupeesShort(r.savedValue)}</td>
                     <td className="num text-right">{r.months}</td>
+                    <td>
+                      <BuildingPhotoControl
+                        societyId={r.societyId}
+                        name={r.name}
+                        url={r.ownPhoto && r.photoKey ? publicS3Url(r.photoKey) : null}
+                        fallbackUrl={!r.ownPhoto && r.photoKey ? publicS3Url(r.photoKey) : null}
+                      />
+                    </td>
                     <td>
                       {r.shown ? (
                         <StatusChip tone="ok">Shown</StatusChip>
@@ -79,7 +90,7 @@ export default async function HomepageSocietiesPage() {
           </div>
         )}
         <p className="border-t border-[var(--border-subtle)] px-5 py-3 text-[12.5px] text-[var(--text-muted)]">
-          {shown} shown now. Figures are the ones each society&apos;s own portal shows: released months only, savings weighted by each month&apos;s kWh.
+          {shown} shown now. A society with no building photo shows a stock image, marked as illustrative on the homepage. Use a photo your team took or the society sent — never one copied from Google Maps or another website. Figures are the ones each society&apos;s own portal shows: released months only, savings weighted by each month&apos;s kWh.
         </p>
       </Card>
     </>

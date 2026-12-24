@@ -377,6 +377,10 @@ model Society {
   publicIntro                   String?       @map("public_intro")
   /// The date on the page's certificate of recognition.
   publicPagePublishedAt         DateTime?     @map("public_page_published_at")
+  /// A real photo of the society's own building (2026-12-24, user-asked),
+  /// uploaded in Sales → Featured societies; shown on its homepage results
+  /// card and its public page. S3 key under Documents/Testimonials/.
+  buildingPhotoKey              String?       @map("building_photo_key")
   /// Rejected / terminated as a whole (2026-09-25) — every open deal closed
   /// and every running contract terminated in one act, with one reason.
   closedAt                      DateTime?     @map("closed_at")

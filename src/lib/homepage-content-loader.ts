@@ -18,8 +18,15 @@ export async function loadHomepageSocieties() {
   ]);
   const societies = await db.society.findMany({
     where: { id: { in: released.map((r) => r.societyId) } },
-    select: { id: true, name: true, location: true },
+    select: { id: true, name: true, location: true, buildingPhotoKey: true },
   });
+  const testimonialPhotos = await db.testimonial.findMany({
+    where: { societyId: { in: societies.map((s) => s.id) }, status: "published", buildingPhotoKey: { not: null } },
+    orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
+    select: { societyId: true, buildingPhotoKey: true },
+  });
+  const testimonialPhoto = new Map<string, string>();
+  for (const t of testimonialPhotos) if (t.societyId && t.buildingPhotoKey && !testimonialPhoto.has(t.societyId)) testimonialPhoto.set(t.societyId, t.buildingPhotoKey);
   const rows: SocietyFigures[] = [];
   for (const s of societies) {
     const summary = await publishedMonthsFor(s.id);
@@ -30,6 +37,8 @@ export async function loadHomepageSocieties() {
       savingsPct: summary.sinceStart?.savingsPct ?? null,
       savedValue: summary.sinceStart?.savedValue ?? 0,
       months: summary.sinceStart?.months ?? 0,
+      photoKey: s.buildingPhotoKey ?? testimonialPhoto.get(s.id) ?? null,
+      ownPhoto: !!s.buildingPhotoKey,
     });
   }
   const map = new Map<string, StatSetting>(settings.map((x) => [x.societyId, { mode: x.mode, priority: x.priority }]));

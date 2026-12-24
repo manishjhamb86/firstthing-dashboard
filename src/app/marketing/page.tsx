@@ -246,7 +246,10 @@ export default async function MarketingHomePage() {
               {impact.map((s, i) => (
                 <article key={s.societyId} className={styles.case}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={IMPACT_IMAGES[i % IMPACT_IMAGES.length]} alt="Illustrative residential buildings" />
+                  <img
+                    src={s.photoKey ? publicS3Url(s.photoKey) : IMPACT_IMAGES[i % IMPACT_IMAGES.length]}
+                    alt={s.photoKey ? `${s.name}` : "Illustrative residential buildings"}
+                  />
                   <div className={styles.caseBody}>
                     <h3>{s.name}</h3>
                     <strong>{s.savingsPct!.toFixed(2)}%</strong>
@@ -258,9 +261,13 @@ export default async function MarketingHomePage() {
                 </article>
               ))}
             </div>
-            <p className={styles.disclaimer} style={{ marginTop: 14 }}>
-              Images are illustrative and do not depict the named societies.
-            </p>
+            {impact.some((s) => !s.photoKey) && (
+              <p className={styles.disclaimer} style={{ marginTop: 14 }}>
+                {impact.every((s) => !s.photoKey)
+                  ? "Images are illustrative and do not depict the named societies."
+                  : "Where a society has no photo of its own, the image is illustrative."}
+              </p>
+            )}
           </div>
         </section>
         )}

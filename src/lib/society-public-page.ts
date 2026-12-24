@@ -67,7 +67,7 @@ export const loadPublicPageForSociety = cache(async (societyId: string): Promise
     where: { id: societyId },
     select: {
       id: true, name: true, location: true, flatCount: true,
-      publicSlug: true, publicPageEnabled: true, publicShowLeadership: true, publicIntro: true, publicPagePublishedAt: true, publicHiddenSections: true, createdAt: true,
+      publicSlug: true, publicPageEnabled: true, publicShowLeadership: true, publicIntro: true, publicPagePublishedAt: true, publicHiddenSections: true, createdAt: true, buildingPhotoKey: true,
     },
   });
   if (!s || !s.publicSlug) return null;
@@ -119,7 +119,9 @@ export const loadPublicPageForSociety = cache(async (societyId: string): Promise
             authorPhotoUrl: testimonial.authorPhotoKey ? publicS3Url(testimonial.authorPhotoKey) : null,
           }
         : null,
-      buildingPhotoUrl: testimonial?.buildingPhotoKey ? publicS3Url(testimonial.buildingPhotoKey) : null,
+      // The society's own building photo first (Featured societies), else the
+      // one in its published testimonial.
+      buildingPhotoUrl: s.buildingPhotoKey ? publicS3Url(s.buildingPhotoKey) : testimonial?.buildingPhotoKey ? publicS3Url(testimonial.buildingPhotoKey) : null,
       leadership: members
         .sort((a, b) => a.position.sortOrder - b.position.sortOrder || a.name.localeCompare(b.name))
         .map((m) => ({ name: m.name, position: m.position.name })),

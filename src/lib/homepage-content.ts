@@ -26,6 +26,10 @@ export type SocietyFigures = {
   /** ₹ saved across every published month. */
   savedValue: number;
   months: number;
+  /** The society's building photo (its own, else its published testimonial's); null shows a stock image. */
+  photoKey?: string | null;
+  /** True when photoKey is the society's own photo rather than a testimonial's. */
+  ownPhoto?: boolean;
 };
 
 export type StatSetting = { mode: "auto" | "pinned" | "held"; priority: number };

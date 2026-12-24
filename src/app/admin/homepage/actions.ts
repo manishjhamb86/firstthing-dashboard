@@ -125,3 +125,35 @@ export async function setHomepageSocietyStat(societyId: string, mode: "auto" | "
   refresh();
   return {};
 }
+
+/** A URL to upload a society's building photo (Featured societies). */
+export async function getSocietyBuildingPhotoUploadUrl(input: { societyId: string; contentType: string; size: number }) {
+  const admin = await staff();
+  if (!admin) return { error: "Changing the homepage needs pipeline access." };
+  const society = await db.society.findUnique({ where: { id: input.societyId }, select: { name: true } });
+  if (!society) return { error: "That society is no longer on record." };
+  return presignTestimonialPhoto({ scope: testimonialPhotoScope(society.name), role: "building", contentType: input.contentType, size: input.size });
+}
+
+/**
+ * Set or remove a society's own building photo (2026-12-24, user-asked). It
+ * is shown on the homepage's results card and the society's public page in
+ * place of a stock image. The photo must be one we were sent or took
+ * ourselves — never one copied from Google Maps or another site.
+ */
+export async function setSocietyBuildingPhoto(societyId: string, key: string | null): Promise<Result> {
+  const admin = await staff();
+  if (!admin) {
+    logger.warn("homepage.building_photo_refused", { societyId, reason: "permission" });
+    return { error: "Changing the homepage needs pipeline access." };
+  }
+  const society = await db.society.findUnique({ where: { id: societyId }, select: { name: true, buildingPhotoKey: true } });
+  if (!society) return { error: "That society is no longer on record." };
+  const refusal = refusePhotoKey(key, testimonialPhotoScope(society.name));
+  if (refusal) return { error: refusal };
+  await db.society.update({ where: { id: societyId }, data: { buildingPhotoKey: key } });
+  logger.info("homepage.building_photo_set", { actorId: admin.id, societyId, from: society.buildingPhotoKey, to: key });
+  refresh();
+  revalidatePath("/[slug]", "page");
+  return {};
+}

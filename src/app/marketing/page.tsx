@@ -142,8 +142,8 @@ export default async function MarketingHomePage() {
               <article className={styles.solution}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- external, unoptimizable marketing stock photo, ported as given */}
                 <img
-                  src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1000&q=80"
-                  alt="Modern building lighting"
+                  src="https://images.unsplash.com/photo-1630286177916-5b1c6d02f314?auto=format&fit=crop&w=1000&q=80"
+                  alt="A basement car park lit by tube lights"
                 />
                 <div className={styles.solutionBody}>
                   <h3>01. Smart Lighting</h3>
@@ -154,8 +154,8 @@ export default async function MarketingHomePage() {
               <article className={styles.solution}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1000&q=80"
-                  alt="Industrial automation equipment"
+                  src="https://images.unsplash.com/photo-1698031610511-c7a35d121b17?auto=format&fit=crop&w=1000&q=80"
+                  alt="Two water pump motors in a pump room"
                 />
                 <div className={styles.solutionBody}>
                   <h3>02. Pump Automation</h3>
@@ -166,8 +166,9 @@ export default async function MarketingHomePage() {
               <article className={styles.solution}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="https://images.unsplash.com/photo-1437482078695-73f5ca6c96e2?auto=format&fit=crop&w=1000&q=80"
-                  alt="Water infrastructure"
+                  src="/home/water-tanks.svg"
+                  style={{ objectPosition: "center top" }}
+                  alt="Residential towers with water tanks on their roofs and a tank level reading 62%"
                 />
                 <div className={styles.solutionBody}>
                   <h3>03. Water Automation</h3>
@@ -178,8 +179,8 @@ export default async function MarketingHomePage() {
               <article className={styles.solution}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1000&q=80"
-                  alt="Data analytics screen"
+                  src="https://images.unsplash.com/photo-1780034766312-73825064806c?auto=format&fit=crop&w=1000&q=80"
+                  alt="An electrical control panel with meters and modules"
                 />
                 <div className={styles.solutionBody}>
                   <h3>04. Energy Intelligence</h3>

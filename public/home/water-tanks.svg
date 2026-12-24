@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="630" viewBox="0 -50 1000 630">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6f2"/><stop offset="1" stop-color="#eef6f1"/></linearGradient>
+<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fb6e0"/><stop offset="1" stop-color="#2f86b8"/></linearGradient></defs>
+<rect y="-50" width="1000" height="630" fill="url(#sky)"/>
+<g fill="#dfe7e3"><rect x="40" y="250" width="120" height="330"/><rect x="860" y="220" width="110" height="360"/></g>
+<!-- tower 1 -->
+<rect x="190" y="150" width="270" height="430" fill="#f4efe6" stroke="#cdbfa8" stroke-width="2"/>
+<g fill="#9fb8c4">
+<rect x="215" y="180" width="50" height="34" rx="2"/><rect x="300" y="180" width="50" height="34" rx="2"/><rect x="385" y="180" width="50" height="34" rx="2"/>
+<rect x="215" y="240" width="50" height="34" rx="2"/><rect x="300" y="240" width="50" height="34" rx="2"/><rect x="385" y="240" width="50" height="34" rx="2"/>
+<rect x="215" y="300" width="50" height="34" rx="2"/><rect x="300" y="300" width="50" height="34" rx="2"/><rect x="385" y="300" width="50" height="34" rx="2"/>
+<rect x="215" y="360" width="50" height="34" rx="2"/><rect x="300" y="360" width="50" height="34" rx="2"/><rect x="385" y="360" width="50" height="34" rx="2"/>
+<rect x="215" y="420" width="50" height="34" rx="2"/><rect x="300" y="420" width="50" height="34" rx="2"/><rect x="385" y="420" width="50" height="34" rx="2"/>
+<rect x="215" y="480" width="50" height="34" rx="2"/><rect x="300" y="480" width="50" height="34" rx="2"/><rect x="385" y="480" width="50" height="34" rx="2"/></g>
+<g stroke="#cdbfa8" stroke-width="3"><line x1="190" y1="226" x2="460" y2="226"/><line x1="190" y1="286" x2="460" y2="286"/><line x1="190" y1="346" x2="460" y2="346"/><line x1="190" y1="406" x2="460" y2="406"/><line x1="190" y1="466" x2="460" y2="466"/><line x1="190" y1="526" x2="460" y2="526"/></g>
+<rect x="182" y="140" width="286" height="12" fill="#cdbfa8"/>
+<!-- tower 2 -->
+<rect x="520" y="90" width="300" height="490" fill="#ece5d8" stroke="#c2b398" stroke-width="2"/>
+<g fill="#8eabb9">
+<rect x="545" y="120" width="56" height="34" rx="2"/><rect x="642" y="120" width="56" height="34" rx="2"/><rect x="739" y="120" width="56" height="34" rx="2"/>
+<rect x="545" y="180" width="56" height="34" rx="2"/><rect x="642" y="180" width="56" height="34" rx="2"/><rect x="739" y="180" width="56" height="34" rx="2"/>
+<rect x="545" y="240" width="56" height="34" rx="2"/><rect x="642" y="240" width="56" height="34" rx="2"/><rect x="739" y="240" width="56" height="34" rx="2"/>
+<rect x="545" y="300" width="56" height="34" rx="2"/><rect x="642" y="300" width="56" height="34" rx="2"/><rect x="739" y="300" width="56" height="34" rx="2"/>
+<rect x="545" y="360" width="56" height="34" rx="2"/><rect x="642" y="360" width="56" height="34" rx="2"/><rect x="739" y="360" width="56" height="34" rx="2"/>
+<rect x="545" y="420" width="56" height="34" rx="2"/><rect x="642" y="420" width="56" height="34" rx="2"/><rect x="739" y="420" width="56" height="34" rx="2"/>
+<rect x="545" y="480" width="56" height="34" rx="2"/><rect x="642" y="480" width="56" height="34" rx="2"/><rect x="739" y="480" width="56" height="34" rx="2"/></g>
+<rect x="512" y="80" width="316" height="12" fill="#c2b398"/>
+<!-- rooftop tanks tower 1 -->
+<g><rect x="230" y="78" width="78" height="62" rx="10" fill="#e9a03b"/><rect x="230" y="92" width="78" height="4" fill="#c97f1f"/><rect x="230" y="112" width="78" height="4" fill="#c97f1f"/><rect x="258" y="68" width="22" height="12" rx="4" fill="#c97f1f"/>
+<rect x="330" y="78" width="78" height="62" rx="10" fill="#e9a03b"/><rect x="330" y="92" width="78" height="4" fill="#c97f1f"/><rect x="330" y="112" width="78" height="4" fill="#c97f1f"/><rect x="358" y="68" width="22" height="12" rx="4" fill="#c97f1f"/></g>
+<!-- rooftop tanks tower 2 -->
+<g><rect x="565" y="12" width="84" height="68" rx="10" fill="#2c7a5a"/><rect x="565" y="28" width="84" height="4" fill="#1f5c43"/><rect x="565" y="50" width="84" height="4" fill="#1f5c43"/>
+<rect x="675" y="12" width="84" height="68" rx="10" fill="#2c7a5a"/><rect x="675" y="28" width="84" height="4" fill="#1f5c43"/><rect x="675" y="50" width="84" height="4" fill="#1f5c43"/></g>
+<!-- sensor + signal -->
+<rect x="702" y="2" width="30" height="14" rx="3" fill="#ffffff" stroke="#1f5c43" stroke-width="2"/><circle cx="717" cy="9" r="3" fill="#7bd36a"/>
+<g fill="none" stroke="#7bd36a" stroke-width="4" stroke-linecap="round"><path d="M748 14 q14 -14 0 -28"/><path d="M762 22 q26 -26 0 -52"/></g>
+<!-- level card -->
+<g transform="translate(860,40)"><rect width="120" height="150" rx="12" fill="#ffffff" stroke="#c9d6cf" stroke-width="2"/>
+<rect x="30" y="24" width="60" height="96" rx="8" fill="#eaf2ee" stroke="#9fb3a9" stroke-width="2"/><rect x="32" y="62" width="56" height="56" rx="6" fill="url(#w)"/>
+<text x="60" y="142" text-anchor="middle" font-family="Helvetica, Arial" font-size="20" font-weight="700" fill="#1f5c43">62%</text></g>
+<!-- pipe down -->
+<path d="M612 80 v-0" stroke="#7d8d86"/>
+<rect x="0" y="560" width="1000" height="20" fill="#cfd8d2"/>
+</svg>

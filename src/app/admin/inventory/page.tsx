@@ -41,13 +41,15 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     if (all.length === 1) redirect(`/admin/inventory/batches/${all[0].id}`);
   }
 
-  const [holdings, batches, statusCounts] = await Promise.all([
+  const [holdings, batches, statusCounts, faultyAtSocieties] = await Promise.all([
     loadStockHoldings(),
     db.inventoryBatch.findMany({
       orderBy: { createdAt: "desc" },
       include: { itemType: { select: { id: true, name: true, unit: true, category: true } }, purchase: { select: { invoiceNumber: true, supplier: { select: { name: true } } } } },
     }),
     db.inventoryUnit.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Faulty at a society: still to be brought back before it can be repaired.
+    db.inventoryUnit.count({ where: { status: "faulty", location: { kind: "site" } } }),
   ]);
   const { usedLocations, values, officeValue, totalValue, uncosted } = holdings;
   const count = (s: string) => statusCounts.find((x) => x.status === s)?._count._all ?? 0;
@@ -154,7 +156,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         <Stat
           label="Faulty or in repair"
           value={(count("faulty") + count("sent_for_repair")).toLocaleString("en-IN")}
-          detail={`${count("faulty").toLocaleString("en-IN")} faulty · ${count("sent_for_repair").toLocaleString("en-IN")} away on a claim`}
+          detail={`${(count("faulty") - faultyAtSocieties).toLocaleString("en-IN")} faulty at offices · ${faultyAtSocieties.toLocaleString("en-IN")} to bring back from societies · ${count("sent_for_repair").toLocaleString("en-IN")} away for repair`}
         />
         <Stat label="Stock value" value={rupees(officeValue)} detail={uncosted > 0 ? `at cost, before GST · ${uncosted.toLocaleString("en-IN")} without a cost` : "at cost, before GST, held at offices"} />
       </StatRow>

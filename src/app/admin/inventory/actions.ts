@@ -346,6 +346,10 @@ export async function receiveDelivery(input: {
    *  (2026-10-16). Null for a manually-entered delivery with no PDF. */
   uploadId: string | null;
   receivedAtLocationId: string;
+  /** A delivery that went straight to a society (2026-12-24): its units are
+   *  received AT that society's site and deployed there on the arrival date.
+   *  Set this and leave receivedAtLocationId empty. */
+  deliverToSocietyId?: string | null;
   receivedOn: string;
   notes: string;
   lines: ReceiveLine[];
@@ -364,8 +368,20 @@ export async function receiveDelivery(input: {
   if (receivedOn < invoiceDate) return { error: "It cannot have arrived before the invoice was raised." };
   if (input.lines.length === 0) return { error: "Add at least one item." };
 
-  const office = await db.stockLocation.findUnique({ where: { id: input.receivedAtLocationId } });
-  if (!office || office.kind !== "office") return { error: "Choose the office it arrived at." };
+  const direct = input.deliverToSocietyId || null;
+  let office: { id: string; name: string };
+  if (direct) {
+    const society = await db.society.findUnique({ where: { id: direct }, select: { name: true } });
+    if (!society) return { error: "Choose the society it was delivered to." };
+    const siteId = await siteFor(db, direct);
+    if (!siteId) return { error: "Choose the society it was delivered to." };
+    office = { id: siteId, name: society.name };
+  } else {
+    const o = await db.stockLocation.findUnique({ where: { id: input.receivedAtLocationId } });
+    if (!o || o.kind !== "office") return { error: "Choose the office it arrived at." };
+    office = o;
+  }
+  const arrival = direct ? `Received on invoice ${input.invoiceNumber.trim()} — delivered straight to ${office.name} and installed there` : `Received on invoice ${input.invoiceNumber.trim()}`;
   const dup = await db.inventoryPurchase.findUnique({
     where: { supplierId_invoiceNumber: { supplierId: input.supplierId, invoiceNumber: input.invoiceNumber.trim() } },
     select: { createdAt: true, batches: { select: { code: true } } },
@@ -455,8 +471,9 @@ export async function receiveDelivery(input: {
             batchId: batch.id,
             itemTypeId: t.id,
             serialNumber: serials[i] ?? null,
-            status: "in_stock" as const,
+            status: (direct ? "deployed" : "in_stock") as "deployed" | "in_stock",
             locationId: office.id,
+            deployedOn: direct ? receivedOn : null,
           }));
           await tx.inventoryUnit.createMany({ data: units });
           await tx.stockMovement.createMany({
@@ -468,7 +485,7 @@ export async function receiveDelivery(input: {
               unitId: u.id,
               quantity: 1,
               toLocationId: office.id,
-              reason: `Received on invoice ${input.invoiceNumber.trim()}`,
+              reason: arrival,
               recordedById: admin.id,
             })),
           });
@@ -481,7 +498,7 @@ export async function receiveDelivery(input: {
               batchId: batch.id,
               quantity: l.quantity,
               toLocationId: office.id,
-              reason: `Received on invoice ${input.invoiceNumber.trim()}`,
+              reason: arrival,
               recordedById: admin.id,
             },
           });
@@ -504,6 +521,7 @@ export async function receiveDelivery(input: {
     invoiceNumber: input.invoiceNumber.trim(),
     batches: batchIds.length,
     officeId: office.id,
+    deliveredToSocietyId: direct,
     uploadId: upload?.id ?? null,
     purchaseRequirementId: prId,
   });

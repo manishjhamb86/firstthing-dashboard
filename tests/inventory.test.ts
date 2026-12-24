@@ -20,14 +20,39 @@ describe("nextState — the unit lifecycle", () => {
     expect(nextState("deployed", "return_to_office")).toEqual({ status: "in_stock", to: "office" });
   });
   it("a faulty unit stays faulty when brought back, and only repair returns it to stock", () => {
-    expect(nextState("deployed", "mark_faulty")).toEqual({ status: "faulty", to: "keep" });
-    expect(nextState("faulty", "return_to_office")).toEqual({ status: "faulty", to: "office" });
-    expect(nextState("faulty", "repair")).toEqual({ status: "in_stock", to: "keep" });
-    expect(nextState("faulty", "deploy")).toHaveProperty("error");
+    expect(nextState("deployed", "mark_faulty", "site")).toEqual({ status: "faulty", to: "keep" });
+    expect(nextState("faulty", "return_to_office", "site")).toEqual({ status: "faulty", to: "office" });
+    expect(nextState("faulty", "repair", "office")).toEqual({ status: "in_stock", to: "keep" });
+    expect(nextState("faulty", "deploy", "office")).toHaveProperty("error");
+  });
+  it("a unit can be found faulty on an office shelf too", () => {
+    expect(nextState("in_stock", "mark_faulty", "office")).toEqual({ status: "faulty", to: "keep" });
+    expect(nextState("faulty", "send_for_repair", "office")).toEqual({ status: "sent_for_repair", to: "keep" });
+  });
+  it("a faulty unit at a society comes back to an office before anything else happens to it", () => {
+    for (const k of ["send_for_repair", "repair", "return_to_supplier", "scrap", "transfer"] as const) {
+      const r = nextState("faulty", k, "site");
+      expect(r).toHaveProperty("error");
+      expect((r as { error: string }).error).toMatch(/bring it back to an office first/i);
+    }
+  });
+  it("a repaired unit goes back into office stock, and is deployed from there", () => {
+    expect(nextState("sent_for_repair", "repair", "office")).toEqual({ status: "in_stock", to: "keep" });
+    expect(nextState("sent_for_repair", "deploy", "office")).toHaveProperty("error");
+    expect(nextState("sent_for_repair", "return_to_office", "office")).toHaveProperty("error");
+    expect(nextState("in_stock", "deploy", "office")).toEqual({ status: "deployed", to: "site" });
+  });
+  it("a unit out for repair can be returned to the supplier or scrapped on the supplier's word", () => {
+    expect(nextState("sent_for_repair", "return_to_supplier", "office")).toEqual({ status: "returned_to_supplier", to: "none" });
+    expect(nextState("sent_for_repair", "scrap", "office")).toEqual({ status: "scrapped", to: "none" });
   });
   it("a deployed unit must come back before it can be scrapped or returned to the supplier", () => {
-    expect(nextState("deployed", "scrap")).toHaveProperty("error");
-    expect(nextState("faulty", "return_to_supplier")).toEqual({ status: "returned_to_supplier", to: "none" });
+    expect(nextState("deployed", "scrap", "site")).toHaveProperty("error");
+    expect(nextState("faulty", "return_to_supplier", "office")).toEqual({ status: "returned_to_supplier", to: "none" });
+  });
+  it("a unit can be lost anywhere", () => {
+    expect(nextState("faulty", "lost", "site")).toEqual({ status: "lost", to: "none" });
+    expect(nextState("in_stock", "lost", "employee")).toEqual({ status: "lost", to: "none" });
   });
   it("scrapped, lost and returned units are final", () => {
     for (const s of ["scrapped", "lost", "returned_to_supplier"] as const) expect(nextState(s, "deploy")).toHaveProperty("error");

@@ -31,7 +31,7 @@ export default async function ReceivePage({ searchParams }: { searchParams: Prom
       remaining: [...remaining.entries()].filter(([, q]) => q > 0).map(([itemTypeId, quantity]) => ({ itemTypeId, quantity })),
     };
   });
-  const [suppliers, offices, items, pendingUploads] = await Promise.all([
+  const [suppliers, offices, items, pendingUploads, societies] = await Promise.all([
     db.supplier.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.stockLocation.findMany({ where: { kind: "office", active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.inventoryItemType.findMany({
@@ -48,6 +48,7 @@ export default async function ReceivePage({ searchParams }: { searchParams: Prom
       take: 20,
       select: { id: true, fileName: true, status: true, uploadedAt: true, errorMessage: true, extraction: true },
     }),
+    db.society.findMany({ where: { status: { not: "terminated" } }, select: { id: true, name: true, location: true }, orderBy: { name: "asc" } }),
   ]);
   // An upload whose invoice was already received — by hand, or from another
   // copy of the same PDF — is recognised by its invoice number and offered
@@ -85,6 +86,7 @@ export default async function ReceivePage({ searchParams }: { searchParams: Prom
         <ReceiveForm
           suppliers={suppliers}
           offices={offices}
+          societies={societies.map((x) => ({ id: x.id, label: x.name, sublabel: x.location ?? undefined }))}
           items={items}
           today={today}
           pendingUploads={pendingUploads.map((u) => ({

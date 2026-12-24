@@ -10493,3 +10493,26 @@ counts saved as two opening events, coverage updated, no sideways scroll at 390p
 ## Homepage images: relevant solution photos, and a society's own building photo (2026-12-24) — user-asked
 
 The four solution cards (lighting, pumps, water, energy) had generic stock photos. They were replaced with options the user picked from labelled sheets: a basement car park under tube lights, two pump motors, an electrical control panel (Unsplash, free licence), and for water a drawn illustration (`public/home/water-tanks.svg`) of residential towers with rooftop tanks and a level card, since the free libraries have no usable photo of tanks on a multi-storey society. The user asked for society photos from Google Maps; not done — those photos belong to their uploaders and Google's terms forbid republishing them. Instead `Society.buildingPhotoKey` (migration `20261224090000_society_building_photo`): Sales → Featured societies has a Building photo column (upload / change / remove, pipeline access, under the public `Documents/Testimonials/{Society}/` prefix, key checked against that society's folder, logged `homepage.building_photo_set`). The homepage results card and the society's public page use it, else the society's published testimonial's building photo, else a stock image; the "images are illustrative" line shows only while a card uses a stock image. Verified on dev with a temporary released month (removed): upload → own photo on the card and no disclaimer; remove → stock and the disclaimer back; no sideways scroll at 390px.
+
+## The unit lifecycle knows where a unit is, and stock can arrive straight at a society (2026-12-24) — user-caught, researched
+
+The inventory guide's lifecycle diagram showed a faulty unit going from a society straight to repair. The
+code allowed it: `nextState` read only the status, so a unit marked faulty at a society could be sent for
+repair, recorded repaired (landing `in_stock` at the society), scrapped or returned to the supplier without
+ever coming back. The user's rules, confirmed by `docs/research/reports/Device lifecycle states and
+transitions.md` (ServiceNow keeps Defective/Pending repair under In stock, never In use; SAP, Dynamics,
+Odoo and Zoho record the fault on a return document and move stock only when it is physically received;
+vendors want failed units inspected and claimed together):
+`nextState(status, kind, at)` now takes the unit's location kind (office / employee / site, read in
+`applyUnitMove`), and a faulty unit at a society must be brought back to an office before repair,
+repair-recorded, supplier return, scrap or transfer — each refused with "bring it back to an office first".
+A repaired unit returns to office stock and is deployed from there; a unit out for repair cannot be deployed
+or "brought back"; it can still be returned to the supplier or scrapped. The "Repaired" move reads
+"Repaired or checked OK — back to stock" (the no-fault-found outcome). Receive stock gained **Straight to a
+society**: the delivery's units are received at that society's site and deployed there from the arrival date
+(one receipt row, as historical stock already is). The overview's faulty tile splits faulty at offices from
+faulty to bring back from societies. Verified 11/11 in a browser on dev (receipt to RG Residency, faulty at
+site, repair and scrap refused, brought back, sent, repaired, redeployed); fixtures removed by id.
+**Not built, from the report**: a fault report on a deployed unit that is not yet removed, a separate
+quarantine/NFF condition, an `awaiting_replacement` status and a link from a warranty replacement's new serial
+to the unit it replaces, a "found" move for a lost unit, and challans for site → office and office → supplier.

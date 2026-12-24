@@ -23,7 +23,7 @@ export const MOVE_LABEL: Record<MoveKind, string> = {
   return_to_office: "Brought back to office",
   mark_faulty: "Marked faulty",
   send_for_repair: "Sent for repair (warranty claim)",
-  repair: "Repaired",
+  repair: "Repaired or checked OK — back to stock",
   return_to_supplier: "Returned to supplier",
   scrap: "Scrapped",
   lost: "Lost",
@@ -67,30 +67,52 @@ export type Transition = { status: UnitStatus; to: "office" | "site" | "keep" | 
  * ledger is only ever appended to, so a refused move is refused in words
  * rather than written and corrected afterwards.
  */
-export function nextState(status: UnitStatus, kind: MoveKind): Transition | { error: string } {
+/** Where a unit is when a move is recorded against it. */
+export type UnitPlace = "office" | "employee" | "site" | null;
+
+/**
+ * The unit lifecycle — one rule, read by every move (2026-12-24, the user's
+ * rules, checked against ITIL/ISO 55000 and RMA practice):
+ * - stock arrives at an office, or straight at a society (deployed on arrival);
+ * - a unit is marked faulty where it is — on an office shelf or at a society;
+ * - a faulty unit at a society comes back to an office before anything else
+ *   happens to it: repair, supplier return and scrap all start from an office;
+ * - a repaired unit goes back into office stock, and is deployed from there.
+ * `at` is where the unit is now; left out, it is read from the status alone.
+ */
+export function nextState(status: UnitStatus, kind: MoveKind, at?: UnitPlace): Transition | { error: string } {
   const terminal: UnitStatus[] = ["returned_to_supplier", "scrapped", "lost", "written_off"];
   if (terminal.includes(status)) return { error: `It is ${STATUS_LABEL[status].toLowerCase()} — nothing further can be recorded against it.` };
+  const place: UnitPlace = at === undefined ? (status === "deployed" ? "site" : "office") : at;
+  const atSite = place === "site";
+  const atOffice = place === "office";
+  const bringBack = status === "deployed" ? "It is deployed at a society — bring it back to an office first." : "It is still at a society — bring it back to an office first.";
   switch (kind) {
     case "transfer":
-      return status === "in_stock" || status === "faulty" ? { status, to: "office" } : { error: "Only stock at an office can be moved between offices — bring it back first." };
+      if (status === "sent_for_repair") return { error: "It is out for repair — record it back from repair first." };
+      if (atSite) return { error: bringBack };
+      return (status === "in_stock" || status === "faulty") && atOffice ? { status, to: "office" } : { error: "Only stock at an office can be moved between offices — bring it back first." };
     case "deploy":
-      return status === "in_stock" ? { status: "deployed", to: "site" } : { error: status === "deployed" ? "It is already deployed." : "A faulty unit cannot be deployed — repair it first." };
+      if (status !== "in_stock") return { error: status === "deployed" ? "It is already deployed." : status === "sent_for_repair" ? "It is out for repair — record it back from repair first." : "A faulty unit cannot be deployed — repair it first." };
+      return atSite ? { error: "It is already at a society." } : { status: "deployed", to: "site" };
     case "return_to_office":
-      return status === "deployed" || status === "faulty" ? { status: status === "faulty" ? "faulty" : "in_stock", to: "office" } : { error: "It is already at an office." };
+      if (status === "sent_for_repair") return { error: "It is out for repair — record it back from repair, and it returns to office stock." };
+      if (atOffice) return { error: "It is already at an office." };
+      return { status: status === "faulty" ? "faulty" : "in_stock", to: "office" };
     case "mark_faulty":
-      return status === "in_stock" || status === "deployed" ? { status: "faulty", to: "keep" } : { error: "It is already marked faulty." };
-    // `to: "keep"` on both — the unit stays recorded at the office that
-    // sent it (which office physically holds a unit mid-transit to the
-    // manufacturer is not tracked, same simplification already made for a
-    // faulty unit sitting on a shelf; it still counts there in "what is
-    // where" and stock value, which is right — the company still owns it).
+      return status === "in_stock" || status === "deployed" ? { status: "faulty", to: "keep" } : { error: status === "faulty" ? "It is already marked faulty." : "It is out for repair — it is already being dealt with." };
+    // A unit out for repair stays recorded at the office that sent it: the
+    // company still owns it, so it counts there in "what is where" and value.
     case "send_for_repair":
-      return status === "faulty" ? { status: "sent_for_repair", to: "keep" } : { error: status === "sent_for_repair" ? "It has already been sent for repair." : "Only a faulty unit can be sent for repair — mark it faulty first." };
+      if (status !== "faulty") return { error: status === "sent_for_repair" ? "It has already been sent for repair." : "Only a faulty unit can be sent for repair — mark it faulty first." };
+      return atOffice ? { status: "sent_for_repair", to: "keep" } : { error: atSite ? "It is still at a society — bring it back to an office first, then send it for repair from there." : "Bring it back to an office first, then send it for repair from there." };
     case "repair":
-      return status === "faulty" || status === "sent_for_repair" ? { status: "in_stock", to: "keep" } : { error: "Only a faulty unit, or one already sent for repair, can be recorded as repaired." };
+      if (status !== "faulty" && status !== "sent_for_repair") return { error: "Only a faulty unit, or one already sent for repair, can be recorded as repaired." };
+      return atOffice ? { status: "in_stock", to: "keep" } : { error: "Bring it back to an office first — a repaired unit goes back into office stock before it is deployed again." };
     case "return_to_supplier":
     case "scrap":
-      return status === "deployed" ? { error: "Bring it back to an office first." } : { status: kind === "scrap" ? "scrapped" : "returned_to_supplier", to: "none" };
+      if (!atOffice) return { error: atSite ? bringBack : "Bring it back to an office first." };
+      return { status: kind === "scrap" ? "scrapped" : "returned_to_supplier", to: "none" };
     case "lost":
       return { status: "lost", to: "none" };
     default:

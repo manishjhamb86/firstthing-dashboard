@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Card, CardTitle, ErrorText, Field, StatusChip } from "@/components/ui";
 import { SerialScanButton } from "@/components/serial-scan";
 import { formatInstant } from "@/lib/format-date";
+import { SearchSelect, type SearchSelectOption } from "@/components/search-select";
 import { beginSupplierInvoiceUpload, extractSupplierInvoiceForm, linkUploadToPurchase, receiveDelivery } from "../actions";
 
 type PendingUpload = {
@@ -70,6 +71,7 @@ const STATUS_TONE: Record<PendingUpload["status"], "neu" | "ok" | "warn"> = {
 export function ReceiveForm({
   suppliers,
   offices,
+  societies = [],
   items,
   today,
   pendingUploads,
@@ -79,6 +81,8 @@ export function ReceiveForm({
 }: {
   suppliers: { id: string; name: string }[];
   offices: { id: string; name: string }[];
+  /** For a delivery that went straight to a society (2026-12-24). */
+  societies?: SearchSelectOption[];
   items: Item[];
   today: string;
   pendingUploads: PendingUpload[];
@@ -91,6 +95,8 @@ export function ReceiveForm({
   const initialPr = openPrs.find((p) => p.id === initialPrId) ?? null;
   const [prId, setPrId] = useState<string>(initialPr?.id ?? "");
   const [head, setHead] = useState({ supplierId: initialPr?.supplierId ?? "", invoiceNumber: "", invoiceDate: today, total: "", officeId: offices[0]?.id ?? "", receivedOn: today, notes: "" });
+  const [toSociety, setToSociety] = useState(false);
+  const [societyId, setSocietyId] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   async function linkToReceived(uploadId: string, purchaseId: string) {
@@ -241,7 +247,8 @@ export function ReceiveForm({
           invoiceDate: head.invoiceDate,
           total: head.total ? Number(head.total) : null,
           uploadId,
-          receivedAtLocationId: head.officeId,
+          receivedAtLocationId: toSociety ? "" : head.officeId,
+          deliverToSocietyId: toSociety ? societyId : null,
           receivedOn: head.receivedOn,
           notes: head.notes,
           purchaseRequirementId: prId || null,
@@ -402,16 +409,30 @@ export function ReceiveForm({
 
       <Card className="p-5">
         <CardTitle>Where and when it arrived</CardTitle>
+        <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px]" role="radiogroup" aria-label="Delivered to">
+          <label className="flex items-center gap-2">
+            <input type="radio" name="rc-to" checked={!toSociety} onChange={() => setToSociety(false)} /> At an office
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="rc-to" checked={toSociety} onChange={() => setToSociety(true)} /> Straight to a society — installed there on arrival
+          </label>
+        </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Office" htmlFor="rc-office">
-            <select id="rc-office" className="field" value={head.officeId} onChange={(e) => setHead((h) => ({ ...h, officeId: e.target.value }))}>
-              {offices.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {toSociety ? (
+            <Field label="Society" htmlFor="rc-society" hint="It is recorded as deployed there from the day it arrived.">
+              <SearchSelect id="rc-society" options={societies} value={societyId} onCommit={setSocietyId} placeholder="Type a society name" />
+            </Field>
+          ) : (
+            <Field label="Office" htmlFor="rc-office">
+              <select id="rc-office" className="field" value={head.officeId} onChange={(e) => setHead((h) => ({ ...h, officeId: e.target.value }))}>
+                {offices.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Arrived on" htmlFor="rc-on">
             <input id="rc-on" type="date" className="field" value={head.receivedOn} max={today} onChange={(e) => setHead((h) => ({ ...h, receivedOn: e.target.value }))} />
           </Field>

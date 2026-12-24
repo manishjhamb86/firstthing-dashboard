@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { nextState, type MoveKind, type UnitStatus } from "./inventory";
+import { nextState, type MoveKind, type UnitPlace, type UnitStatus } from "./inventory";
 
 /**
  * Moving serialized stock by code — the back office's `moveUnits` and the
@@ -84,13 +84,13 @@ export async function applyUnitMove(client: Client, actorId: string, input: Unit
   if (dest && "error" in dest) return { error: dest.error };
 
   const codes = [...new Set(input.codes.map((c) => c.trim().toUpperCase()).filter(Boolean))];
-  const units = await client.inventoryUnit.findMany({ where: { code: { in: codes } } });
+  const units = await client.inventoryUnit.findMany({ where: { code: { in: codes } }, include: { location: { select: { kind: true } } } });
   const failed: MoveResult["failed"] = codes
     .filter((c) => !units.some((u) => u.code === c))
     .map((c) => ({ code: c, error: "No unit has this code." }));
   let done = 0;
   for (const u of units) {
-    const t = nextState(u.status as UnitStatus, input.kind);
+    const t = nextState(u.status as UnitStatus, input.kind, (u.location?.kind ?? null) as UnitPlace);
     if ("error" in t) {
       failed.push({ code: u.code, error: t.error });
       continue;

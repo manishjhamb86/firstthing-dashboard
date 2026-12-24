@@ -30,9 +30,20 @@ Standard asset-management practice (ITIL asset lifecycle; the lot/serial split G
   list never has to replay the ledger to show where something is.
 - **Locations**: offices (created in the app) and sites (one per society, created on first
   deployment). A unit returned to the supplier or scrapped has no location.
-- **Unit lifecycle**: `in_stock → deployed → faulty → (in_stock after return | repaired) →
-  returned_to_supplier | scrapped | lost`. `src/lib/inventory.ts` holds which transitions are
-  allowed; anything else is refused in words.
+- **Unit lifecycle** (revised 2026-12-24, the user's rules, checked against
+  `docs/research/reports/Device lifecycle states and transitions.md`). `nextState(status, kind, at)`
+  in `src/lib/inventory.ts` decides every move from the unit's status AND where it is (office,
+  employee or society); anything else is refused in words:
+  - stock arrives at an office (`in_stock`) or straight at a society (`deployed` on the arrival
+    date — Receive stock → "Straight to a society", one receipt row at the society's site);
+  - a unit is marked faulty where it is — on an office shelf or at a society; a faulty unit at a
+    society still counts as installed there until it is brought back;
+  - a faulty unit at a society is brought back to an office before anything else: repair, supplier
+    return, scrap and office transfers all start from an office;
+  - `sent_for_repair` stays recorded at the office that sent it; "Repaired or checked OK" returns it
+    (or a faulty office unit found to be fine) to office stock, and it is deployed from there;
+  - a unit out for repair can be returned to the supplier or scrapped on the supplier's word;
+  - `returned_to_supplier`, `scrapped`, `lost`, `written_off` are final.
 - **Warranty** per batch: months, and whether it runs from the purchase (invoice) date or from
   installation. A unit's expiry is computed, never stored, so correcting a date corrects it.
 - **Codes**: batch `B{YYMM}-{nnn}` (sequence per month), unit `{batch}-{nnnnn}`, both unique.

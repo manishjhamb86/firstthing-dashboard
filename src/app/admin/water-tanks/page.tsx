@@ -55,16 +55,21 @@ export default async function WaterTanksPage() {
             <StatusChip tone="ok">All assigned</StatusChip>
           )
         }
-        subtitle="Every tank sensor in the Smart Life account — assign each one to the society it serves."
+        subtitle="Every tank sensor — Smart Life sensors and EPT tank monitors — assign each one to the society it serves."
         action={
-          <Link href="/admin/water-tanks/settings" className="btn-ghost">
-            API settings
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/water-tanks/settings#ept" className="btn-secondary">
+              Add an EPT monitor
+            </Link>
+            <Link href="/admin/water-tanks/settings" className="btn-ghost">
+              API settings
+            </Link>
+          </div>
         }
       />
 
       <StatRow>
-        <Stat label="Devices" value={tanks.length} detail="in the Smart Life account" />
+        <Stat label="Devices" value={tanks.length} detail={`${tanks.filter((t) => t.provider === "ept").length} EPT · ${tanks.filter((t) => t.provider === "tuya").length} Smart Life`} />
         <Stat label="Tank sensors" value={sensors.length} detail="report a water level" />
         <Stat
           label="Unassigned"
@@ -84,7 +89,7 @@ export default async function WaterTanksPage() {
         <EmptyState title={configured ? "No devices in the account" : "Not connected yet"}>
           {configured
             ? "The Smart Life account answered with no devices — add the sensors there first."
-            : "Configure the Smart Life API under API settings; every device in the account then appears here."}
+            : "Set up a Smart Life or EPT account under API settings; its tank sensors then appear here."}
         </EmptyState>
       ) : (
         <TanksListClient

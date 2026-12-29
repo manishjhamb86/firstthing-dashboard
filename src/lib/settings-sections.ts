@@ -50,7 +50,7 @@ export function settingsSections(f: SettingsFlags): SettingsSection[] {
             ]
           : []),
         ...(f.operations
-          ? [{ label: "Water tank API (Smart Life)", href: "/admin/water-tanks/settings", description: "The Smart Life accounts tank levels are read from, and how often." }]
+          ? [{ label: "Water tank API (Smart Life, EPT)", href: "/admin/water-tanks/settings", description: "The Smart Life and EPT accounts tank levels are read from, the EPT monitors, and how often levels are read." }]
           : []),
       ],
     },

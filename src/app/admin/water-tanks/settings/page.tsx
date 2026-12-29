@@ -137,7 +137,9 @@ export default async function TankApiSettingsPage() {
         })}
 
         {/* With no account yet the blank card above is a Smart Life one, so only EPT is offered beside it. */}
-        <AddAccount eptOnly={accounts.length === 0} />
+        <div id="ept" className="scroll-mt-24">
+          <AddAccount eptOnly={accounts.length === 0} />
+        </div>
 
         <Card className="p-6">
           <CardTitle>How often levels are read</CardTitle>

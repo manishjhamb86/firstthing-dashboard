@@ -16,13 +16,14 @@ export function SettingsForm({
   removable = false,
   onDone,
 }: {
-  current: { baseUrl: string; accessId: string; hasSecret: boolean; label?: string | null };
+  current: { baseUrl: string; accessId: string; hasSecret: boolean; label?: string | null; provider?: "tuya" | "ept" };
   /** Which stored account this edits; "new" adds another (2026-11-19). */
   accountId?: string;
   removable?: boolean;
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const ept = current.provider === "ept";
   const [label, setLabel] = useState(current.label ?? "");
   const [baseUrl, setBaseUrl] = useState(current.baseUrl);
   const [accessId, setAccessId] = useState(current.accessId);
@@ -35,10 +36,10 @@ export function SettingsForm({
     setError(undefined);
     setNotice(undefined);
     startTransition(async () => {
-      const result = await saveTankApiConfig({ accountId, label, baseUrl, accessId, accessSecret }).catch(() => ({ error: "That did not go through — try again." }) as { error?: string; devices?: number; tanks?: number });
+      const result = await saveTankApiConfig({ accountId, label, provider: ept ? "ept" : "tuya", baseUrl, accessId, accessSecret }).catch(() => ({ error: "That did not go through — try again." }) as { error?: string; devices?: number; tanks?: number });
       if (result.error) setError(result.error);
       else {
-        setNotice(`Connected — ${result.devices} devices, ${result.tanks} with a water level.`);
+        setNotice(ept ? `Connected — ${result.devices} monitors on this account.` : `Connected — ${result.devices} devices, ${result.tanks} with a water level.`);
         setAccessSecret("");
         router.refresh();
         onDone?.();
@@ -54,11 +55,16 @@ export function SettingsForm({
         submit();
       }}
     >
-      <Field label="Name" htmlFor={`ta-label-${accountId}`} hint="What you call this Smart Life account, e.g. Main or Second account.">
+      <Field label="Name" htmlFor={`ta-label-${accountId}`} hint={ept ? "What you call this EPT account, e.g. EPT monitors." : "What you call this Smart Life account, e.g. Main or Second account."}>
         <input id={`ta-label-${accountId}`} className="field" value={label} onChange={(e) => setLabel(e.target.value)} disabled={pending} maxLength={60} />
       </Field>
 
-      <Field
+{ept ? (
+        <Field label="API address" htmlFor={`ta-url-${accountId}`} hint="EPT's cloud. Change it only if EPT gives you another address.">
+          <input id={`ta-url-${accountId}`} className="field num" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} disabled={pending} autoComplete="off" />
+        </Field>
+      ) : (
+            <Field
         label="Data center"
         htmlFor={`ta-url-${accountId}`}
         hint="Must match the region the Smart Life account was created in."
@@ -76,8 +82,9 @@ export function SettingsForm({
           <option value="https://openapi.tuyacn.com">China — openapi.tuyacn.com</option>
         </select>
       </Field>
+      )}
 
-      <Field label="Access ID" htmlFor={`ta-id-${accountId}`}>
+      <Field label={ept ? "App key" : "Access ID"} htmlFor={`ta-id-${accountId}`}>
         <input
           id={`ta-id-${accountId}`}
           className="field num"
@@ -89,12 +96,14 @@ export function SettingsForm({
       </Field>
 
       <Field
-        label="Access secret"
+        label={ept ? "Secret" : "Access secret"}
         htmlFor={`ta-secret-${accountId}`}
         hint={
           current.hasSecret
             ? "Stored server-side only. Leave blank to keep the saved secret."
-            : "From Tuya Developer Platform → Cloud Project → Overview. Stored server-side only — never sent back to the browser."
+            : ept
+              ? "Issued by EPT with the app key. Stored server-side only — never sent back to the browser."
+              : "From Tuya Developer Platform → Cloud Project → Overview. Stored server-side only — never sent back to the browser."
         }
       >
         <input
@@ -126,7 +135,7 @@ export function SettingsForm({
             className="btn-ghost"
             disabled={pending}
             onClick={() => {
-              if (!window.confirm("Remove this account? Its tanks stay listed with their history, but stop refreshing.")) return;
+              if (!window.confirm(ept ? "Remove this account? Its monitors stay listed with their history, but stop refreshing." : "Remove this account? Its tanks stay listed with their history, but stop refreshing.")) return;
               startTransition(async () => {
                 const r = await removeTankApiAccount(accountId);
                 if (r.error) setError(r.error);

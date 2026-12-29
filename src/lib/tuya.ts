@@ -37,7 +37,7 @@ export type TuyaAccount = TuyaConfig & { id: string; label: string | null };
 /** Every account to sync, the first one ("singleton") first. Falls back to
  *  the env credentials when none is stored, exactly as before. */
 export async function resolveTuyaAccounts(): Promise<TuyaAccount[]> {
-  const rows = await db.tankApiConfig.findMany({ orderBy: { id: "asc" } });
+  const rows = await db.tankApiConfig.findMany({ where: { provider: "tuya" }, orderBy: { id: "asc" } });
   if (rows.length > 0) {
     return rows
       .sort((a, b) => (a.id === "singleton" ? -1 : b.id === "singleton" ? 1 : 0))
@@ -50,14 +50,14 @@ export async function resolveTuyaAccounts(): Promise<TuyaAccount[]> {
 /** The credentials to read one tank with: its own account's, else the first. */
 export async function resolveTuyaConfigFor(accountId: string | null | undefined): Promise<TuyaConfig | null> {
   if (accountId) {
-    const row = await db.tankApiConfig.findUnique({ where: { id: accountId } });
+    const row = await db.tankApiConfig.findFirst({ where: { id: accountId, provider: "tuya" } });
     if (row) return { baseUrl: row.baseUrl, accessId: row.accessId, accessSecret: row.accessSecret };
   }
   return resolveTuyaConfig();
 }
 
 export async function resolveTuyaConfig(): Promise<TuyaConfig | null> {
-  const row = await db.tankApiConfig.findUnique({ where: { id: "singleton" } });
+  const row = await db.tankApiConfig.findFirst({ where: { id: "singleton", provider: "tuya" } });
   if (row) return { baseUrl: row.baseUrl, accessId: row.accessId, accessSecret: row.accessSecret };
   const { TUYA_BASE_URL, TUYA_ACCESS_ID, TUYA_ACCESS_SECRET } = process.env;
   if (TUYA_ACCESS_ID && TUYA_ACCESS_SECRET) {
@@ -356,9 +356,10 @@ export async function syncTankDevices(cfg: TuyaConfig, accountId: string = "sing
     }
     if (hasLevelSignal) tanks++;
     await db.waterTank.upsert({
-      where: { tuyaDeviceId: d.tuyaDeviceId },
+      where: { provider_deviceId: { provider: "tuya", deviceId: d.tuyaDeviceId } },
       create: {
-        tuyaDeviceId: d.tuyaDeviceId,
+        provider: "tuya",
+        deviceId: d.tuyaDeviceId,
         name: d.name,
         productName: d.productName,
         category: d.category,
@@ -400,16 +401,16 @@ export async function syncTankDevices(cfg: TuyaConfig, accountId: string = "sing
   if (devices.length > 0 && devices.length < 500) {
     const listed = new Set(devices.map((d) => d.tuyaDeviceId));
     const gone = await db.waterTank.findMany({
-      where: { tankApiConfigId, tuyaDeviceId: { notIn: [...listed] } },
-      select: { id: true, name: true, tuyaDeviceId: true, societyId: true, _count: { select: { readings: true, alerts: true } } },
+      where: { tankApiConfigId, provider: "tuya", deviceId: { notIn: [...listed] } },
+      select: { id: true, name: true, deviceId: true, societyId: true, _count: { select: { readings: true, alerts: true } } },
     });
     for (const g of gone) {
       if (!g.societyId && g._count.readings === 0 && g._count.alerts === 0) {
         await db.waterTank.delete({ where: { id: g.id } });
-        logger.info("tank.removed_from_account", { deviceId: g.tuyaDeviceId, name: g.name, deleted: true });
+        logger.info("tank.removed_from_account", { deviceId: g.deviceId, name: g.name, deleted: true });
       } else {
         await db.waterTank.update({ where: { id: g.id }, data: { lastOnline: false } });
-        logger.info("tank.removed_from_account", { deviceId: g.tuyaDeviceId, name: g.name, deleted: false });
+        logger.info("tank.removed_from_account", { deviceId: g.deviceId, name: g.name, deleted: false });
       }
     }
   }

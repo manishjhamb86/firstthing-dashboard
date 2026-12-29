@@ -7,6 +7,8 @@ import { isOperations } from "@/lib/admin-teams";
 import { refuseTankInterval } from "@/lib/tank-sample-interval";
 import { logger } from "@/lib/logger";
 import { resolveTuyaAccounts, listTuyaDevices, syncTankDevices, type TuyaConfig } from "@/lib/tuya";
+import { EPT_DEFAULT_BASE_URL, EptError, readEptMonitor, eptTankColumns, resolveEptAccounts, resolveEptConfigFor, syncEptDevices, testEptConfig } from "@/lib/ept";
+import { normaliseMac } from "@/lib/ept-reading";
 
 /**
  * Assign tanks to a society — the act that makes them visible in that
@@ -71,6 +73,8 @@ export async function saveTankApiConfig(input: {
   /** The account to save: "singleton" (the first), another row's id, or "new" to add one (2026-11-19). */
   accountId?: string;
   label?: string;
+  /** Which vendor cloud (2026-12-30). Fixed once an account is saved. */
+  provider?: "tuya" | "ept";
   baseUrl: string;
   accessId: string;
   /** Empty string means "keep the stored secret" on an edit. */
@@ -83,12 +87,17 @@ export async function saveTankApiConfig(input: {
     return { error: "The tank API configuration is an operations action." };
   }
 
-  const baseUrl = input.baseUrl.trim().replace(/\/+$/, "");
+  const stored = input.accountId && input.accountId !== "new" ? await db.tankApiConfig.findUnique({ where: { id: input.accountId }, select: { provider: true } }) : null;
+  const provider = stored?.provider ?? input.provider ?? "tuya";
+  const baseUrl = (input.baseUrl.trim() || (provider === "ept" ? EPT_DEFAULT_BASE_URL : "")).replace(/\/+$/, "");
   const accessId = input.accessId.trim();
-  if (!/^https:\/\/openapi\.tuya/.test(baseUrl)) {
+  if (provider === "tuya" && !/^https:\/\/openapi\.tuya/.test(baseUrl)) {
     return { error: "The data center URL must be a Tuya OpenAPI endpoint (https://openapi.tuya…)." };
   }
-  if (!accessId) return { error: "Access ID is required." };
+  if (provider === "ept" && !/^https:\/\/[a-z0-9.-]+$/i.test(baseUrl)) {
+    return { error: "The API address must be an https:// address with no path, e.g. https://api.sensor.fd1905.com." };
+  }
+  if (!accessId) return { error: provider === "ept" ? "App key is required." : "Access ID is required." };
 
   const accountCount = await db.tankApiConfig.count();
   // The first account is always "singleton" (it also carries the alert thresholds).
@@ -98,7 +107,7 @@ export async function saveTankApiConfig(input: {
 
   // The same project twice would list every device twice and fight over which account each belongs to.
   const sameProject = await db.tankApiConfig.findFirst({ where: { accessId, id: { not: accountId } }, select: { label: true, id: true } });
-  if (sameProject) return { error: `That Access ID is already saved as ${sameProject.label ? `"${sameProject.label}"` : sameProject.id === "singleton" ? "the first account" : "another account"}.` };
+  if (sameProject) return { error: `That ${provider === "ept" ? "app key" : "Access ID"} is already saved as ${sameProject.label ? `"${sameProject.label}"` : sameProject.id === "singleton" ? "the first account" : "another account"}.` };
 
   let accessSecret = input.accessSecret.trim();
   if (!accessSecret) {
@@ -111,7 +120,8 @@ export async function saveTankApiConfig(input: {
   // saved silently would kill the level sampler with nothing on screen.
   const cfg: TuyaConfig = { baseUrl, accessId, accessSecret };
   try {
-    await listTuyaDevices(cfg);
+    if (provider === "ept") await testEptConfig({ baseUrl, appKey: accessId, secret: accessSecret });
+    else await listTuyaDevices(cfg);
   } catch (err) {
     logger.warn("tank.config_test_failed", { actorId: actor.id, error: String(err) });
     return {
@@ -121,11 +131,12 @@ export async function saveTankApiConfig(input: {
 
   await db.tankApiConfig.upsert({
     where: { id: accountId },
-    create: { id: accountId, label, baseUrl, accessId, accessSecret, updatedById: actor.id },
+    create: { id: accountId, provider, label, baseUrl, accessId, accessSecret, updatedById: actor.id },
     update: { label, baseUrl, accessId, accessSecret, updatedById: actor.id },
   });
-  const synced = await syncTankDevices(cfg, accountId);
-  logger.info("tank.config_saved", { actorId: actor.id, accountId, created: isNew, devices: synced.devices });
+  const synced =
+    provider === "ept" ? await syncEptDevices({ baseUrl, appKey: accessId, secret: accessSecret }, accountId) : await syncTankDevices(cfg, accountId);
+  logger.info("tank.config_saved", { actorId: actor.id, accountId, provider, created: isNew, devices: synced.devices });
   revalidatePath("/admin/water-tanks");
   revalidatePath("/admin/water-tanks/settings");
   return { ...synced, accountId };
@@ -216,14 +227,16 @@ export async function syncTanksNow(): Promise<{ error?: string; devices?: number
   if (!actor.permissions.includes("manage_users")) {
     return { error: "Syncing the device list is a society-management action (Manage users)." };
   }
-  const accounts = await resolveTuyaAccounts();
+  const tuya = await resolveTuyaAccounts();
+  const ept = await resolveEptAccounts();
+  const accounts = [...tuya.map((a) => ({ ...a, sync: () => syncTankDevices(a, a.id) })), ...ept.map((a) => ({ ...a, sync: () => syncEptDevices(a, a.id) }))];
   if (accounts.length === 0) return { error: "The tank API is not configured yet — set it up under API settings." };
   // Every account; one failing is recorded on its row and named, the rest still sync.
   const total = { devices: 0, tanks: 0 };
   const failed: string[] = [];
   for (const acct of accounts) {
     try {
-      const r = await syncTankDevices(acct, acct.id);
+      const r = await acct.sync();
       total.devices += r.devices;
       total.tanks += r.tanks;
     } catch (err) {
@@ -358,5 +371,93 @@ export async function saveTankAssignment(input: {
   revalidatePath(`/admin/water-tanks/${tank.id}`);
   if (input.societyId) revalidatePath(`/admin/societies/${input.societyId}`);
   if (tank.societyId && tank.societyId !== input.societyId) revalidatePath(`/admin/societies/${tank.societyId}`);
+  return {};
+}
+
+/**
+ * Add an EPT tank monitor by its MAC (2026-12-30). EPT's API cannot list an
+ * account's devices, so this is how one gets onto the tank list. The monitor
+ * is registered and its tank geometry set in EPT's own app; this only binds
+ * it here, after one read proves the cloud knows it. Operations only, like
+ * the account it is read with.
+ */
+export async function addEptMonitor(input: {
+  accountId: string;
+  mac: string;
+  name: string;
+}): Promise<{ error?: string; tankId?: string; reporting?: boolean }> {
+  const actor = await resolveAdmin();
+  if (!actor) return { error: "Your session is no longer valid. Sign in again." };
+  if (!isOperations(actor.team)) {
+    logger.warn("tank.ept_add_refused", { actorId: actor.id, reason: "team" });
+    return { error: "Adding a tank monitor is an operations action." };
+  }
+  const mac = normaliseMac(input.mac);
+  if (!mac) return { error: "That is not a MAC address — it should be 12 characters like 3C:8A:1F:68:62:70." };
+  const name = input.name.trim();
+  if (!name) return { error: "Give the monitor a name, e.g. RG Residency Tower D tank." };
+  const cfg = await resolveEptConfigFor(input.accountId);
+  if (!cfg) return { error: "That EPT account no longer exists." };
+
+  const existing = await db.waterTank.findUnique({ where: { provider_deviceId: { provider: "ept", deviceId: mac } }, select: { name: true } });
+  if (existing) return { error: `That monitor is already on the list as "${existing.name}".` };
+
+  let state;
+  try {
+    state = await readEptMonitor(cfg, mac);
+  } catch (err) {
+    if (err instanceof EptError && err.code === 404) {
+      return { error: "EPT does not know this monitor. Check the MAC on its label, and that it is added in the EPT app." };
+    }
+    logger.warn("tank.ept_add_read_failed", { actorId: actor.id, mac, error: String(err) });
+    return { error: `Could not read the monitor from EPT — nothing was saved. ${err instanceof Error ? err.message : ""}`.trim() };
+  }
+
+  const tank = await db.waterTank.create({
+    data: {
+      provider: "ept",
+      deviceId: mac,
+      name,
+      productName: "EPT tank monitor",
+      category: "ept",
+      // A tank monitor is a level device even before its geometry is set,
+      // so it can be assigned to its society straight away.
+      hasLevelSignal: true,
+      tankApiConfigId: input.accountId,
+      ...eptTankColumns(state),
+    },
+    select: { id: true },
+  });
+  logger.info("tank.ept_added", { actorId: actor.id, tankId: tank.id, mac, online: state.online, hasLevel: state.levelPercent !== null });
+  revalidatePath("/admin/water-tanks");
+  revalidatePath("/admin/water-tanks/settings");
+  return { tankId: tank.id, reporting: state.online || state.reportedAt !== null };
+}
+
+/**
+ * Take an EPT monitor off the list. Only one that left nothing behind — no
+ * readings, alerts or society — is removed; one with history stays, so a
+ * society's record never vanishes (the same rule as a device removed from a
+ * Smart Life account).
+ */
+export async function removeEptMonitor(tankId: string): Promise<{ error?: string }> {
+  const actor = await resolveAdmin();
+  if (!actor) return { error: "Your session is no longer valid. Sign in again." };
+  if (!isOperations(actor.team)) {
+    logger.warn("tank.ept_remove_refused", { actorId: actor.id, tankId });
+    return { error: "Removing a tank monitor is an operations action." };
+  }
+  const t = await db.waterTank.findUnique({
+    where: { id: tankId },
+    select: { provider: true, societyId: true, name: true, _count: { select: { readings: true, alerts: true } } },
+  });
+  if (!t || t.provider !== "ept") return { error: "That monitor is not on the list." };
+  if (t.societyId || t._count.readings > 0 || t._count.alerts > 0) {
+    return { error: `${t.name} has history or a society, so it stays on the list. Un-assign it instead.` };
+  }
+  await db.waterTank.delete({ where: { id: tankId } });
+  logger.info("tank.ept_removed", { actorId: actor.id, tankId, name: t.name });
+  revalidatePath("/admin/water-tanks");
+  revalidatePath("/admin/water-tanks/settings");
   return {};
 }

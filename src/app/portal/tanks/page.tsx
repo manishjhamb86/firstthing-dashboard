@@ -11,6 +11,7 @@ import { WaterPitch } from "./water-pitch";
 import { TankVisual } from "@/components/tank-visual";
 import { TankHistory, type LevelPoint } from "./tank-history";
 import { formatInstant, timeAgo } from "@/lib/format-date";
+import { readEptMonitor, resolveEptConfigFor, type EptConfig } from "@/lib/ept";
 import {
   getTuyaShadow,
   levelFromProperties,
@@ -91,17 +92,33 @@ export default async function PortalTanksPage() {
   // timestamped, not an error page.
   // Each tank is read with the Tuya account it was listed in (2026-11-19).
   const cfgByAccount = new Map<string, TuyaConfig | null>();
-  for (const key of new Set(tanks.map((t) => t.tankApiConfigId ?? ""))) {
+  for (const key of new Set(tanks.filter((t) => t.provider === "tuya").map((t) => t.tankApiConfigId ?? ""))) {
     cfgByAccount.set(key, await resolveTuyaConfigFor(key || null));
+  }
+  const eptByAccount = new Map<string, EptConfig | null>();
+  for (const key of new Set(tanks.filter((t) => t.provider === "ept").map((t) => t.tankApiConfigId ?? ""))) {
+    eptByAccount.set(key, await resolveEptConfigFor(key || null));
   }
   const live = new Map<string, { level: number; reportedAt: Date; motorOn: boolean | null; motorStatus: string | null }>();
   if (tanks.length > 0) {
     await Promise.allSettled(
       tanks.map(async (t) => {
+        if (t.provider === "ept") {
+          const ec = eptByAccount.get(t.tankApiConfigId ?? "");
+          if (!ec) return;
+          try {
+            const s = await readEptMonitor(ec, t.deviceId);
+            if (s.levelPercent !== null && s.reportedAt)
+              live.set(t.id, { level: s.levelPercent, reportedAt: s.reportedAt, motorOn: s.motorOn, motorStatus: null });
+          } catch (err) {
+            logger.warn("tank.portal_live_read_failed", { tankId: t.id, provider: "ept", error: String(err) });
+          }
+          return;
+        }
         const cfg = cfgByAccount.get(t.tankApiConfigId ?? "");
         if (!cfg) return;
         try {
-          const props = await getTuyaShadow(cfg, t.tuyaDeviceId);
+          const props = await getTuyaShadow(cfg, t.deviceId);
           const level = levelFromProperties(props, t.levelMax);
           if (level)
             live.set(t.id, {

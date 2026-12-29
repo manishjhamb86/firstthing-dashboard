@@ -10,6 +10,7 @@ import { ThresholdsForm } from "./thresholds-form";
 import { IntervalForm } from "./interval-form";
 import { describeTankInterval } from "@/lib/tank-sample-interval";
 import { AddAccount } from "./add-account";
+import { EptMonitors } from "./ept-monitors";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Water tank API" };
@@ -21,10 +22,26 @@ export default async function TankApiSettingsPage() {
   const actor = await resolveAdmin();
   if (!actor || !isOperations(actor.team)) redirect("/admin/water-tanks");
 
-  const [accounts, deviceCounts, tankCounts] = await Promise.all([
+  const [accounts, deviceCounts, tankCounts, eptMonitors] = await Promise.all([
     db.tankApiConfig.findMany({ include: { updatedBy: { select: { name: true, email: true } } } }),
     db.waterTank.groupBy({ by: ["tankApiConfigId"], _count: { _all: true } }),
     db.waterTank.groupBy({ by: ["tankApiConfigId"], where: { hasLevelSignal: true }, _count: { _all: true } }),
+    db.waterTank.findMany({
+      where: { provider: "ept" },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        deviceId: true,
+        tankApiConfigId: true,
+        lastOnline: true,
+        lastLevelPercent: true,
+        lastReportedAt: true,
+        societyId: true,
+        society: { select: { name: true } },
+        _count: { select: { readings: true, alerts: true } },
+      },
+    }),
   ]);
   // The first account first; the rest in the order they were added (their ids carry the time).
   accounts.sort((a, b) => (a.id === "singleton" ? -1 : b.id === "singleton" ? 1 : a.id < b.id ? -1 : 1));
@@ -49,7 +66,7 @@ export default async function TankApiSettingsPage() {
             <StatusChip tone="ok">{accounts.length === 1 ? "Connected" : `${accounts.length} accounts connected`}</StatusChip>
           )
         }
-        subtitle="The Smart Life / Tuya cloud projects the tank sensors live in — more than one can sync at once. Operations only."
+        subtitle="The cloud accounts the tank sensors are read from — Smart Life (Tuya) and EPT tank monitors, side by side. More than one can sync at once. Operations only."
       />
 
       <div className="flex max-w-5xl flex-col gap-5">
@@ -60,23 +77,26 @@ export default async function TankApiSettingsPage() {
             <div key={id} className="grid items-start gap-5 lg:grid-cols-2">
               <Card className="p-6">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="mb-0">{a?.label || (accounts.length > 1 ? `Account ${i + 1}` : "Credentials")}</CardTitle>
+                  <div className="flex items-center gap-2">
+                    <CardTitle className="mb-0">{a?.label || (accounts.length > 1 ? `Account ${i + 1}` : "Credentials")}</CardTitle>
+                    <StatusChip tone="neu">{a?.provider === "ept" ? "EPT" : "Smart Life"}</StatusChip>
+                  </div>
                   {a && (healthy ? <StatusChip tone="ok">Connected</StatusChip> : a.lastError ? <StatusChip tone="bad">Failing</StatusChip> : <StatusChip tone="neu">Not tested</StatusChip>)}
                 </div>
                 <SettingsForm
                   accountId={id}
                   removable={!!a && id !== "singleton"}
-                  current={{ label: a?.label ?? null, baseUrl: a?.baseUrl ?? "https://openapi.tuyain.com", accessId: a?.accessId ?? "", hasSecret: a !== null }}
+                  current={{ label: a?.label ?? null, baseUrl: a?.baseUrl ?? "https://openapi.tuyain.com", accessId: a?.accessId ?? "", hasSecret: a !== null, provider: a?.provider ?? "tuya" }}
                 />
               </Card>
               <Card className="p-6">
                 <CardTitle>Connection</CardTitle>
                 <dl className="space-y-2.5 text-sm">
                   {[
-                    ["Devices visible", <span key="v" className="num font-semibold">{a?.lastDeviceCount ?? countOf(deviceCounts, id)}</span>],
+                    [a?.provider === "ept" ? "Monitors" : "Devices visible", <span key="v" className="num font-semibold">{a?.lastDeviceCount ?? countOf(deviceCounts, id)}</span>],
                     ["Tank sensors", <span key="v" className="num font-semibold">{countOf(tankCounts, id)}</span>],
                     ["Last successful call", a?.lastOkAt ? <span key="v" className="num">{formatInstant(a.lastOkAt)}</span> : "—"],
-                    ["Device list synced", a?.lastSyncAt ? <span key="v" className="num">{formatInstant(a.lastSyncAt)}</span> : "—"],
+                    [a?.provider === "ept" ? "Last read" : "Device list synced", a?.lastSyncAt ? <span key="v" className="num">{formatInstant(a.lastSyncAt)}</span> : "—"],
                     ["Last changed", a ? `${a.updatedBy?.name ?? a.updatedBy?.email ?? "—"}` : "never"],
                   ].map(([k, v]) => (
                     <div key={String(k)} className="flex justify-between gap-4">
@@ -91,11 +111,33 @@ export default async function TankApiSettingsPage() {
                   </div>
                 )}
               </Card>
+              {a?.provider === "ept" && (
+                <Card className="p-6 lg:col-span-2">
+                  <CardTitle>Monitors on this account</CardTitle>
+                  <EptMonitors
+                    accountId={id}
+                    canEdit
+                    monitors={eptMonitors
+                      .filter((m) => m.tankApiConfigId === id)
+                      .map((m) => ({
+                        id: m.id,
+                        name: m.name,
+                        mac: m.deviceId,
+                        online: m.lastOnline,
+                        levelPercent: m.lastLevelPercent,
+                        reportedAt: m.lastReportedAt?.toISOString() ?? null,
+                        society: m.society?.name ?? null,
+                        removable: !m.societyId && m._count.readings === 0 && m._count.alerts === 0,
+                      }))}
+                  />
+                </Card>
+              )}
             </div>
           );
         })}
 
-        {accounts.length > 0 && <AddAccount />}
+        {/* With no account yet the blank card above is a Smart Life one, so only EPT is offered beside it. */}
+        <AddAccount eptOnly={accounts.length === 0} />
 
         <Card className="p-6">
           <CardTitle>How often levels are read</CardTitle>

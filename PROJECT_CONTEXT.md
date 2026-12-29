@@ -7414,6 +7414,49 @@ bulk approval counted; send-back stored its reason, the manager corrected and it
 pending; the approver's own visit (made so behind the open page) refused by the server; the board
 and the founders' card read the month. Fixtures removed. 1,623 unit tests, `tsc`/`lint` clean.
 
+## EPT tank monitors beside the Smart Life sensors (2026-12-30) — user-asked, researched first
+
+**The ask**: integrate a new tank monitor (EPT, "API Interface Usage Guide") for new installations; the
+Smart Life (Tuya) sensors already installed stay as they are, so **both vendors are live side by side**
+(the user's rule). Research: `docs/research/reports/Tank monitor device integration.md`. The user
+confirmed EPT's own app does everything else (registering a monitor, setting its tank's size); the API
+is for monitoring only.
+
+**What the API is**: a vendor cloud at `https://api.sensor.fd1905.com`, every call a POST.
+`POST /auth/token?appKey&secret` returns `{accessToken, expireTime}` (a 7-day JWT, epoch ms — and **no
+`result` field**, unlike every other reply; the first cut read that as a refusal). Other calls carry the
+raw token in `Access-Token` and answer `{result: 1|0, …}`, so success is `result`, not the HTTP status.
+`POST /liquid/get {mac, distanceUnit:"m"}` returns online, heartbeatTime (+ undocumented
+heartbeatTimeUtc), sleep, ratio (level %), capacity/totalCapacity (litres), pump. No device list, no
+history, no push, no local API: TestMonitor (`3c:8a:1f:68:62:70`) answered nothing on the LAN and is
+known to the cloud but has never reported. The guide prints a working key pair — treat it as exposed
+and ask EPT for keys issued to FirsThing.
+
+**Built** (migration `20261230090000_ept_tank_monitor`, additive apart from one rename):
+- `TankProvider` enum (`tuya | ept`) on `tank_api_config` and `water_tanks`; `water_tanks.tuya_device_id`
+  renamed `device_id`, unique on `(provider, device_id)`; `last_volume_litres`, `total_volume_litres`,
+  `last_sleeping`. For an EPT account, `accessId`/`accessSecret` hold the appKey and secret.
+- `src/lib/ept.ts` — read-only by construction (token + `/liquid/get` only; `tests/ept-reading.test.ts`
+  fails if a register or control path appears in the file — `/liquid/control` can switch a pump, INV-08).
+  Token cached per appKey, refreshed once on a 401. `src/lib/ept-reading.ts` is the pure mapping:
+  `normaliseMac` (the cloud 404s a MAC with colons), heartbeat read as UTC, a null `ratio` is "no level
+  yet", never 0.
+- The `tank_level_sample` job reads EPT accounts after the Tuya ones, one account failing recorded on
+  its own row; the admin tank page and the portal read each tank from its own vendor. Readings, alerts,
+  pushes and dashboards were untouched — they read the cached columns. The Tuya resolvers now return
+  Tuya accounts only, so an EPT row can never be used as Tuya credentials.
+- Settings → Water tank API: "Add an EPT tank monitor account" (offered even with no account), the
+  account tested before it is saved, and **Monitors on this account**: add by the label's MAC + a name
+  (one read must succeed — an unknown MAC is refused "EPT does not know this monitor"), remove only a
+  monitor with no history or society. Operations only, refusals logged `tank.ept_add_refused`. The tank
+  page shows the MAC and the water in litres.
+
+**Verified on dev against EPT's real cloud** (browser, 10/10 plus the server refusal): a wrong secret
+refused with nothing saved; the account saved; a non-MAC and an unknown MAC refused; TestMonitor added
+as `3c8a1f686270`; a duplicate refused; the tank page and list open; the job's sync read it (1 monitor,
+not yet reporting); operations rights removed behind the open form → refused by the server, nothing
+written, logged; the society portal at 390px lists it. Test rows removed by id afterwards.
+
 ## Current Phase (archived application — history)
 
 Backend migration Phases 2 and 3 are now **runtime-verified**, not just code-complete (2026-08-05 — Postgres container recreated, migrated, seeded, and actually driven end-to-end in a browser; see Validation History). Phase 1 (local Postgres + Prisma + NextAuth v5 + `proxy.ts` route protection) remains stood up. The rest of the app (11 files: `inspection/*`, `inspection-reports/*`, `energy-chart.tsx`, `FileUploader.tsx`) is still Supabase-backed — see Next Actions for Phases 4-7.

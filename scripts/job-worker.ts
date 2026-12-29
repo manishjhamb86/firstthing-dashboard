@@ -4,6 +4,7 @@ import { clampTankInterval } from "../src/lib/tank-sample-interval";
 import { db } from "../src/lib/db";
 import { logger } from "../src/lib/logger";
 import { resolveTuyaAccounts, syncTankDevices } from "../src/lib/tuya";
+import { resolveEptAccounts, syncEptDevices } from "../src/lib/ept";
 import { pollMeters } from "../src/lib/meter-poll";
 import { sweepAllDues } from "../src/lib/dues-loader";
 import { runIntakeExtraction } from "../src/lib/invoice-intake-extract";
@@ -243,7 +244,8 @@ async function runDemoRelockSweep() {
 async function runTankLevelSample() {
   try {
     const accounts = await resolveTuyaAccounts();
-    if (accounts.length === 0) {
+    const eptAccounts = await resolveEptAccounts();
+    if (accounts.length === 0 && eptAccounts.length === 0) {
       // Not configured yet is a normal state, not a failure — the chain keeps
       // ticking so sampling starts the moment operations saves credentials.
       logger.info("job.tank_sample_skipped", { reason: "no_config" });
@@ -260,6 +262,18 @@ async function runTankLevelSample() {
         synced.tanks += r.tanks;
       } catch (err) {
         logger.warn("job.tank_account_sync_failed", { accountId: acct.id, error: String(err) });
+        await db.tankApiConfig.updateMany({ where: { id: acct.id }, data: { lastError: err instanceof Error ? err.message : String(err) } });
+      }
+    }
+    // EPT tank monitors (2026-12-30), read the same way: one account failing
+    // is recorded on its own row and does not stop the others.
+    for (const acct of eptAccounts) {
+      try {
+        const r = await syncEptDevices(acct, acct.id);
+        synced.devices += r.devices;
+        synced.tanks += r.tanks;
+      } catch (err) {
+        logger.warn("job.tank_account_sync_failed", { accountId: acct.id, provider: "ept", error: String(err) });
         await db.tankApiConfig.updateMany({ where: { id: acct.id }, data: { lastError: err instanceof Error ? err.message : String(err) } });
       }
     }

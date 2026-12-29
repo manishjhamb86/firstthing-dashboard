@@ -3954,30 +3954,34 @@ model CircuitDevice {
 /// "singleton" is the first account and also carries the alert thresholds;
 /// further accounts are rows of their own, each synced independently.
 model TankApiConfig {
-  id                    String    @id @default("singleton")
+  id                    String       @id @default("singleton")
+  /// Which vendor cloud this account is (2026-12-30): Smart Life (Tuya), or
+  /// EPT's tank monitor API. For EPT, accessId/accessSecret hold the appKey
+  /// and secret.
+  provider              TankProvider @default(tuya)
   /// What the operator calls this account ("Main", "Noida projects").
   label                 String?
-  baseUrl               String    @default("https://openapi.tuyain.com") @map("base_url")
-  accessId              String    @map("access_id")
-  accessSecret          String    @map("access_secret")
-  updatedById           String?   @map("updated_by_id")
-  updatedAt             DateTime  @updatedAt @map("updated_at")
+  baseUrl               String       @default("https://openapi.tuyain.com") @map("base_url")
+  accessId              String       @map("access_id")
+  accessSecret          String       @map("access_secret")
+  updatedById           String?      @map("updated_by_id")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
   /// The last successful token + device-list round trip, and what it saw.
-  lastOkAt              DateTime? @map("last_ok_at")
-  lastError             String?   @map("last_error")
-  lastDeviceCount       Int?      @map("last_device_count")
-  lastSyncAt            DateTime? @map("last_sync_at")
+  lastOkAt              DateTime?    @map("last_ok_at")
+  lastError             String?      @map("last_error")
+  lastDeviceCount       Int?         @map("last_device_count")
+  lastSyncAt            DateTime?    @map("last_sync_at")
   /// Alert thresholds, operator-tunable without a redeploy (2026-10-14).
   /// A tank at or below this is "critically low"; at or above this,
   /// "critically high / overflow risk". Defaults are a starting point, not
   /// a researched figure — this is deliberately the one place to revisit.
-  lowLevelPct           Int       @default(20) @map("low_level_pct")
-  highLevelPct          Int       @default(90) @map("high_level_pct")
+  lowLevelPct           Int          @default(20) @map("low_level_pct")
+  highLevelPct          Int          @default(90) @map("high_level_pct")
   /// How often the background job reads every tank's level, in minutes
   /// (2026-11-23, user-asked: 10, and configurable). Read from this row on
   /// every reschedule, so a change takes effect without a restart. Only the
   /// singleton row's value is used — it applies to every account.
-  sampleIntervalMinutes Int       @default(10) @map("sample_interval_minutes")
+  sampleIntervalMinutes Int          @default(10) @map("sample_interval_minutes")
 
   updatedBy AdminUser?  @relation("TankApiConfigUpdatedBy", fields: [updatedById], references: [id])
   tanks     WaterTank[]
@@ -3989,27 +3993,31 @@ model TankApiConfig {
 /// including ones with no water-level signal — so nothing in the account is
 /// invisible from the product; only level-bearing devices can be assigned.
 model WaterTank {
-  id               String         @id @default(cuid())
-  tuyaDeviceId     String         @unique @map("tuya_device_id")
-  name             String
-  productName      String         @map("product_name")
-  category         String
-  hasLevelSignal   Boolean        @default(false) @map("has_level_signal")
+  id                String         @id @default(cuid())
+  /// Which vendor this device is read from (2026-12-30).
+  provider          TankProvider   @default(tuya)
+  /// The vendor's own id for the device: a Tuya device id, or an EPT
+  /// monitor's MAC (12 lowercase hex characters, no colons).
+  deviceId          String         @map("device_id")
+  name              String
+  productName       String         @map("product_name")
+  category          String
+  hasLevelSignal    Boolean        @default(false) @map("has_level_signal")
   /// The declared MAXIMUM of this device's level datapoint, from its thing
   /// model. It is not always 100: the IT56WLCW controllers on this account
   /// declare `liquid_level_percent` as 0-60, so a raw 45 is 75% full — which
   /// is what the Smart Life app shows and what we showed as 45% until this
   /// was found (2026-08-25). Every stored level is normalised through it.
-  levelMax         Int            @default(100) @map("level_max")
+  levelMax          Int            @default(100) @map("level_max")
   /// The Tuya account this device was listed in, so its live reads use that
   /// account's credentials (2026-11-19). Null on a device synced from the
   /// env-only fallback; read with the first account then.
-  tankApiConfigId  String?        @map("tank_api_config_id")
-  tankApiConfig    TankApiConfig? @relation(fields: [tankApiConfigId], references: [id], onDelete: SetNull)
+  tankApiConfigId   String?        @map("tank_api_config_id")
+  tankApiConfig     TankApiConfig? @relation(fields: [tankApiConfigId], references: [id], onDelete: SetNull)
   /// Which supply this tank serves — Domestic / Flush / STP — so the portal
   /// can group tanks the way a resident thinks about them. Null until the
   /// back office classifies it; the portal states that rather than guessing.
-  setupType        TankSetup?     @map("setup_type")
+  setupType         TankSetup?     @map("setup_type")
   /// The tower or building this tank serves — "Tower D", "Block B" — typed
   /// by the back office, same pattern as setupType (a free label, not an
   /// enum, since building names vary by society). Null reads as "not yet
@@ -4017,22 +4025,22 @@ model WaterTank {
   /// (researched 2026-09-11/12 for the multi-tower dashboard redesign — a
   /// device name like "RG Residency Tower D Tank" is not a reliable parse
   /// target, and the resident needs a real grouping key, not a substring).
-  location         String?        @map("location")
+  location          String?        @map("location")
   /// The assignment that scopes portal visibility (INV-05): a society's
   /// portal accounts see exactly the tanks whose societyId is theirs.
-  societyId        String?        @map("society_id")
-  assignedAt       DateTime?      @map("assigned_at")
-  assignedById     String?        @map("assigned_by_id")
+  societyId         String?        @map("society_id")
+  assignedAt        DateTime?      @map("assigned_at")
+  assignedById      String?        @map("assigned_by_id")
   /// Cache of the sensor's last known state, refreshed by the sampling job
   /// and opportunistically by live page loads.
-  lastLevelPercent Int?           @map("last_level_percent")
-  lastOnline       Boolean        @default(false) @map("last_online")
-  lastReportedAt   DateTime?      @map("last_reported_at")
+  lastLevelPercent  Int?           @map("last_level_percent")
+  lastOnline        Boolean        @default(false) @map("last_online")
+  lastReportedAt    DateTime?      @map("last_reported_at")
   /// Whether the motor is actually ON, from the controller's own `switch_6`
   /// datapoint (named "Motor" in the device's own thing model, confirmed
   /// 2026-10-16) — a plain boolean, the real on/off signal. Null for a
   /// device with no motor output on its shadow at all.
-  lastMotorOn      Boolean?       @map("last_motor_on")
+  lastMotorOn       Boolean?       @map("last_motor_on")
   /// The controller's own `motor_status` datapoint — a FAULT/HEALTH flag
   /// ("Normal" | "Dryrun"), shown verbatim rather than translated through an
   /// invented enum (no documentation of other values this model can report).
@@ -4042,15 +4050,23 @@ model WaterTank {
   /// plain level sensor with no motor output on its shadow at all — the
   /// same "don't fabricate a field that doesn't exist for this device" rule
   /// hasLevelSignal already follows.
-  lastMotorStatus  String?        @map("last_motor_status")
-  syncedAt         DateTime       @default(now()) @map("synced_at")
-  createdAt        DateTime       @default(now()) @map("created_at")
+  lastMotorStatus   String?        @map("last_motor_status")
+  /// Water in the tank and the tank's full volume, in litres, as the EPT
+  /// cloud computes them from the geometry set in the vendor's app. Null
+  /// for a Tuya sensor, and until that geometry is set.
+  lastVolumeLitres  Float?         @map("last_volume_litres")
+  totalVolumeLitres Float?         @map("total_volume_litres")
+  /// EPT's "sleep" flag: the monitor is deliberately not reporting.
+  lastSleeping      Boolean?       @map("last_sleeping")
+  syncedAt          DateTime       @default(now()) @map("synced_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
 
   society    Society?           @relation(fields: [societyId], references: [id], onDelete: SetNull)
   assignedBy AdminUser?         @relation("WaterTankAssignedBy", fields: [assignedById], references: [id])
   readings   TankLevelReading[]
   alerts     TankAlert[]
 
+  @@unique([provider, deviceId])
   @@index([societyId])
   @@map("water_tanks")
 }
@@ -4717,6 +4733,14 @@ model MeterCsvImport {
 /// for one document would drift, which is exactly why the archived app's
 /// unified "Documents" listing was built as a live query across the real
 /// tables rather than as its own table (2026-08-06).
+/// The vendor cloud a tank sensor is read from.
+enum TankProvider {
+  tuya
+  ept
+
+  @@map("tank_provider")
+}
+
 /// How a resident thinks about a tank: what it supplies.
 enum TankSetup {
   domestic

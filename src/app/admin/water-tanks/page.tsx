@@ -94,7 +94,7 @@ export default async function WaterTanksPage() {
           tanks={tanks.map((t) => ({
             id: t.id,
             name: t.name,
-            deviceId: t.tuyaDeviceId,
+            deviceId: t.deviceId,
             productName: t.productName,
             hasLevelSignal: t.hasLevelSignal,
             level: t.lastLevelPercent,

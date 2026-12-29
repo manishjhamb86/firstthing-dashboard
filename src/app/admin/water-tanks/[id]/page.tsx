@@ -9,10 +9,15 @@ import { TankVisual } from "@/components/tank-visual";
 import { ValveStatus } from "@/components/valve-status";
 import { formatDate, formatInstant, timeAgo } from "@/lib/format-date";
 import { getTuyaShadow, levelFromProperties, resolveTuyaConfigFor } from "@/lib/tuya";
+import { eptTankColumns, readEptMonitor, resolveEptConfigFor } from "@/lib/ept";
 import { logger } from "@/lib/logger";
 import { AssignControl } from "./assign-control";
 import { ReassignButton } from "./reassign-button";
 import { TankHistoryChart } from "@/components/tank-history-chart";
+
+function macLabel(mac: string) {
+  return mac.toUpperCase().match(/.{2}/g)?.join(":") ?? mac;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -52,11 +57,12 @@ export default async function TankStatusPage({
     online: tank.lastOnline,
     fresh: false,
   };
-  const cfg = await resolveTuyaConfigFor(tank.tankApiConfigId);
+  const cfg = tank.provider === "tuya" ? await resolveTuyaConfigFor(tank.tankApiConfigId) : null;
+  const eptCfg = tank.provider === "ept" ? await resolveEptConfigFor(tank.tankApiConfigId) : null;
   const sampleEvery = describeTankInterval((await db.tankApiConfig.findUnique({ where: { id: "singleton" }, select: { sampleIntervalMinutes: true } }))?.sampleIntervalMinutes ?? 10);
   if (cfg && tank.hasLevelSignal) {
     try {
-      const props = await getTuyaShadow(cfg, tank.tuyaDeviceId);
+      const props = await getTuyaShadow(cfg, tank.deviceId);
       const level = levelFromProperties(props, tank.levelMax);
       if (level) {
         live = { level: level.level, reportedAt: new Date(level.time), online: tank.lastOnline, fresh: true };
@@ -67,6 +73,15 @@ export default async function TankStatusPage({
       }
     } catch (err) {
       logger.warn("tank.live_read_failed", { tankId: tank.id, error: String(err) });
+    }
+  }
+  if (eptCfg) {
+    try {
+      const s = await readEptMonitor(eptCfg, tank.deviceId);
+      live = { level: s.levelPercent, reportedAt: s.reportedAt ?? tank.lastReportedAt, online: s.online, fresh: true };
+      await db.waterTank.update({ where: { id: tank.id }, data: eptTankColumns(s) });
+    } catch (err) {
+      logger.warn("tank.live_read_failed", { tankId: tank.id, provider: "ept", error: String(err) });
     }
   }
 
@@ -101,7 +116,7 @@ export default async function TankStatusPage({
             <StatusChip tone="ok">Online</StatusChip>
           )
         }
-        subtitle={`${tank.society ? tank.society.name : "Not assigned to a society"} · ${tank.productName || "Tank sensor"} · ${tank.tuyaDeviceId}`}
+        subtitle={`${tank.society ? tank.society.name : "Not assigned to a society"} · ${tank.productName || "Tank sensor"} · ${tank.deviceId}`}
         action={
           tank.society && tank.hasLevelSignal ? (
             <ReassignButton
@@ -246,11 +261,14 @@ export default async function TankStatusPage({
                   "Valve status",
                   <ValveStatus key="v" motorOn={tank.lastMotorOn} motorStatus={tank.lastMotorStatus} />,
                 ],
-                ["Device ID", <span key="v" className="num">{tank.tuyaDeviceId}</span>],
+                [tank.provider === "ept" ? "MAC" : "Device ID", <span key="v" className="num">{tank.provider === "ept" ? macLabel(tank.deviceId) : tank.deviceId}</span>],
+                ...(tank.provider === "ept"
+                  ? [["Water in tank", tank.lastVolumeLitres !== null ? <span key="v" className="num">{`${Math.round(tank.lastVolumeLitres).toLocaleString("en-IN")} L${tank.totalVolumeLitres ? ` of ${Math.round(tank.totalVolumeLitres).toLocaleString("en-IN")} L` : ""}`}</span> : "Tank size not set in the EPT app"] as [string, React.ReactNode]]
+                  : []),
                 ["Product", tank.productName || "—"],
                 ["Category", <span key="v" className="num">{tank.category}</span>],
                 ["First seen here", <span key="v" className="num">{formatDate(tank.createdAt)}</span>],
-                ["Device list synced", <span key="v" className="num">{formatInstant(tank.syncedAt)}</span>],
+                [tank.provider === "ept" ? "Last read" : "Device list synced", <span key="v" className="num">{formatInstant(tank.syncedAt)}</span>],
               ].map(([k, v]) => (
                 <div key={String(k)}>
                   <dt className="lbl">{k}</dt>
@@ -396,11 +414,14 @@ export default async function TankStatusPage({
                   "Valve status",
                   <ValveStatus key="v" motorOn={tank.lastMotorOn} motorStatus={tank.lastMotorStatus} />,
                 ],
-                ["Device ID", <span key="v" className="num">{tank.tuyaDeviceId}</span>],
+                [tank.provider === "ept" ? "MAC" : "Device ID", <span key="v" className="num">{tank.provider === "ept" ? macLabel(tank.deviceId) : tank.deviceId}</span>],
+                ...(tank.provider === "ept"
+                  ? [["Water in tank", tank.lastVolumeLitres !== null ? <span key="v" className="num">{`${Math.round(tank.lastVolumeLitres).toLocaleString("en-IN")} L${tank.totalVolumeLitres ? ` of ${Math.round(tank.totalVolumeLitres).toLocaleString("en-IN")} L` : ""}`}</span> : "Tank size not set in the EPT app"] as [string, React.ReactNode]]
+                  : []),
                 ["Product", tank.productName || "—"],
                 ["Category", <span key="v" className="num">{tank.category}</span>],
                 ["First seen here", <span key="v" className="num">{formatDate(tank.createdAt)}</span>],
-                ["Device list synced", <span key="v" className="num">{formatInstant(tank.syncedAt)}</span>],
+                [tank.provider === "ept" ? "Last read" : "Device list synced", <span key="v" className="num">{formatInstant(tank.syncedAt)}</span>],
               ].map(([k, v]) => (
                 <div key={String(k)} className="flex justify-between gap-4">
                   <dt style={{ color: "var(--text-muted)" }}>{k}</dt>
